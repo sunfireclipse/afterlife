@@ -1,1 +1,270 @@
-# placeholder
+param(
+    [switch]$NoClock,
+    [string]$OutputJson,
+    [string]$ScanPath,
+    [switch]$SkipForensics,
+    [string]$SelfUrl = "https://raw.githubusercontent.com/sunfireclipse/afterlife/main/AFTERLIFE"
+)
+
+$ErrorActionPreference = "SilentlyContinue"
+$ProgressPreference = "SilentlyContinue"
+
+function Write-ColoredLine {
+    param([string]$Text, [ConsoleColor]$Color = 'White')
+    $oldColor = $Host.UI.RawUI.ForegroundColor
+    $Host.UI.RawUI.ForegroundColor = $Color
+    Write-Host $Text
+    $Host.UI.RawUI.ForegroundColor = $oldColor
+}
+
+function Wait-Enter {
+    param([string]$Message = "Press Enter to continue...")
+    Start-Sleep -Milliseconds 500
+    Write-Host $Message -ForegroundColor Yellow
+    while ($true) {
+        if ([System.Console]::KeyAvailable) {
+            $key = [System.Console]::ReadKey($true)
+            if ($key.Key -eq "Enter") { break }
+        }
+        Start-Sleep -Milliseconds 100
+    }
+}
+
+function Show-Bar {
+    for ($i = 0; $i -le 10; $i++) {
+        $bar = "#" * $i + "-" * (10 - $i)
+        Write-Host -NoNewline "`rProgress: [ $bar ] $($i*10)% " -ForegroundColor White
+        Start-Sleep -Milliseconds 100
+    }
+    Write-Host "`n"
+}
+
+# ==========================================
+# BANNER & SETUP
+# ==========================================
+Clear-Host
+Write-Host "    ___    ______ ______ _____ _      _____ _____ _____ " -ForegroundColor Yellow
+Write-Host "   / \  |  ___|  ___| ____| |    |_   _|  ___| ____|" -ForegroundColor Yellow
+Write-Host "  / _ \ | |_  | |_  |  _| | |      | | | |_  |  _|  " -ForegroundColor Yellow
+Write-Host " / ___ \|  _| |  _| | |___| |___   | | |  _| | |___ " -ForegroundColor Yellow
+Write-Host "/_/   \_\_|   |_|   |_____|_____|  |_| |_|   |_____|" -ForegroundColor Yellow
+Write-Host ""
+Write-ColoredLine "=== Credits ===" Yellow
+Write-ColoredLine "Bleed" White
+Write-ColoredLine "Paris" White
+Write-Host ""
+
+$IsAdmin = ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+if (-not $IsAdmin) {
+    Write-ColoredLine "[WARNING] Not running as Administrator. Some checks will fail." Red
+    Wait-Enter
+}
+
+# ==========================================
+# IDENTITY & CLOCK
+# ==========================================
+$SessionId = -join ((48..57) + (97..102) | Get-Random -Count 6 | % {[char]$_})
+$StartTime = Get-Date
+
+try {
+    $bytes = (Invoke-WebRequest -Uri $SelfUrl -UseBasicParsing).Content
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    $hashBytes = $sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($bytes))
+    $ScriptHash = ([BitConverter]::ToString($hashBytes)).Replace("-", "")
+} catch {
+    $ScriptHash = "UNVERIFIED_OFFLINE"
+}
+
+Write-Host "==================================================" -ForegroundColor Cyan
+Write-Host "  AFTERLIFE T2 IDENTITY" -ForegroundColor Cyan
+Write-Host "==================================================" -ForegroundColor Cyan
+Write-Host "  Script Hash : $ScriptHash"
+Write-Host "  Session     : $SessionId"
+Write-Host "  Started     : $($StartTime.ToString('yyyy-MM-dd HH:mm:ss'))"
+Write-Host "==================================================" -ForegroundColor Cyan
+Write-Host ""
+
+if (Test-Path "C:\Afterlife") {
+    Remove-Item -Path "C:\Afterlife" -Recurse -Force -ErrorAction SilentlyContinue
+}
+New-Item -ItemType Directory -Path "C:\Afterlife" -Force | Out-Null
+
+# ==========================================
+# STEP 1: SYSTEM CHECK (REPORT-ONLY)
+# ==========================================
+if (-not $NoClock) { Write-Host "[$(Get-Date -Format 'HH:mm:ss')] " -NoNewline -ForegroundColor DarkGray }
+Write-ColoredLine "Step 1: System Check" White
+Write-ColoredLine "INSTRUCTION: Review the output." Yellow
+Show-Bar
+
+Write-Host "--- PowerShell Modules ---" -ForegroundColor White
+$modulesPath = "C:\Program Files\WindowsPowerShell\Modules"
+Get-ChildItem $modulesPath -Directory -ErrorAction SilentlyContinue | ForEach-Object {
+    Write-Host " - $($_.Name)"
+}
+
+Write-Host "`n--- Security Settings ---" -ForegroundColor White
+try {
+    $defender = Get-MpComputerStatus
+    if ($defender.RealTimeProtectionEnabled) { Write-Host " [PASS] Defender RTP is ON." -ForegroundColor Green }
+    else { Write-Host " [REVIEW] Defender RTP is OFF." -ForegroundColor Yellow }
+    
+    $exclusions = Get-MpPreference | Select-Object -ExpandProperty ExclusionPath
+    if ($exclusions) { Write-Host " [REVIEW] Defender Exclusions found: $($exclusions -join ', ')" -ForegroundColor Yellow }
+    else { Write-Host " [PASS] No Defender exclusions." -ForegroundColor Green }
+} catch {
+    Write-Host " [SKIP] Could not query Defender." -ForegroundColor DarkGray
+}
+
+Wait-Enter
+Clear-Host
+
+# ==========================================
+# STEP 2: PREFETCH
+# ==========================================
+if (-not $NoClock) { Write-Host "[$(Get-Date -Format 'HH:mm:ss')] " -NoNewline -ForegroundColor DarkGray }
+Write-ColoredLine "Step 2: Prefetch Files" White
+Write-ColoredLine "INSTRUCTION: Scroll through the list, then close the window." Yellow
+Show-Bar
+
+$regPath = "HKLM:\SYSTEM\CurrentControlSet\Control\Session Manager\Memory Management\PrefetchParameters"
+Set-ItemProperty -Path $regPath -Name EnablePrefetcher -Value 3 -ErrorAction SilentlyContinue
+
+Add-Type -AssemblyName System.Windows.Forms
+Add-Type -AssemblyName System.Drawing
+$form = New-Object System.Windows.Forms.Form
+$form.Text = "Prefetch Files"
+$form.WindowState = 'Maximized'
+$form.Topmost = $true
+
+$dgv = New-Object System.Windows.Forms.DataGridView
+$dgv.Dock = 'Fill'
+$dgv.ReadOnly = $true
+$dgv.AutoSizeColumnsMode = 'AllCells'
+$form.Controls.Add($dgv)
+
+$table = New-Object System.Data.DataTable
+$table.Columns.Add("FileName", [string]) | Out-Null
+$table.Columns.Add("Size (KB)", [double]) | Out-Null
+$table.Columns.Add("LastWriteTime", [datetime]) | Out-Null
+
+Get-ChildItem "C:\Windows\Prefetch\*.pf" -ErrorAction SilentlyContinue | ForEach-Object {
+    $row = $table.NewRow()
+    $row["FileName"] = $_.Name
+    $row["Size (KB)"] = [math]::Round($_.Length / 1KB, 2)
+    $row["LastWriteTime"] = $_.LastWriteTime
+    $table.Rows.Add($row)
+}
+$dgv.DataSource = $table
+$form.ShowDialog() | Out-Null
+
+Wait-Enter
+Clear-Host
+
+# ==========================================
+# STEP 3: BAM
+# ==========================================
+if (-not $NoClock) { Write-Host "[$(Get-Date -Format 'HH:mm:ss')] " -NoNewline -ForegroundColor DarkGray }
+Write-ColoredLine "Step 3: BAM Entries" White
+Write-ColoredLine "INSTRUCTION: Scroll through the list, then close the window." Yellow
+Show-Bar
+
+$bv = @("bam", "bam\State")
+$Users = foreach ($ii in $bv) { Get-ChildItem -Path "HKLM:\SYSTEM\CurrentControlSet\Services\$($ii)\UserSettings\" | Select-Object -ExpandProperty PSChildName }
+$rpath = @("HKLM:\SYSTEM\CurrentControlSet\Services\bam\", "HKLM:\SYSTEM\CurrentControlSet\Services\bam\state\")
+
+$Bam = foreach ($Sid in $Users) {
+    foreach ($rp in $rpath) {
+        $BamItems = Get-Item -Path "$($rp)UserSettings\$Sid" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Property
+        Try {
+            $objSID = New-Object System.Security.Principal.SecurityIdentifier($Sid)
+            $User = $objSID.Translate([System.Security.Principal.NTAccount]).Value
+        } Catch { $User = "" }
+
+        foreach ($Item in $BamItems) {
+            $Key = Get-ItemProperty -Path "$($rp)UserSettings\$Sid" -ErrorAction SilentlyContinue | Select-Object -ExpandProperty $Item
+            if ($Key.length -eq 24) {
+                $Hex = [System.BitConverter]::ToString($Key[7..0]) -replace "-", ""
+                $TimeLocal = Get-Date ([DateTime]::FromFileTime([Convert]::ToInt64($Hex, 16))) -Format "yyyy-MM-dd HH:mm:ss"
+                [PSCustomObject]@{
+                    Time   = $TimeLocal
+                    App    = Split-Path -Leaf $Item
+                    User   = $User
+                }
+            }
+        }
+    }
+}
+
+$Bam | Out-GridView -Title "BAM Entries"
+Wait-Enter
+Clear-Host
+
+# ==========================================
+# STEP 4-6: SYSINTERNALS
+# ==========================================
+function Download-Sysinternals {
+    param($Name, $Zip, $Exe)
+    if (-not $NoClock) { Write-Host "[$(Get-Date -Format 'HH:mm:ss')] " -NoNewline -ForegroundColor DarkGray }
+    Write-ColoredLine "Step: $Name" White
+    Write-ColoredLine "INSTRUCTION: Wait for it to open, scroll to the bottom, then close it." Yellow
+    Show-Bar
+
+    $url = "https://download.sysinternals.com/files/$Zip"
+    $zipPath = "C:\Afterlife\$Zip"
+    $extract = "C:\Afterlife\$Name"
+    
+    Invoke-WebRequest -Uri $url -OutFile $zipPath -UseBasicParsing
+    Expand-Archive -Path $zipPath -DestinationPath $extract -Force
+    $actualExe = Get-ChildItem -Path $extract -Filter $Exe -Recurse | Where-Object { $_.FullName -notmatch "64|cmd" } | Select-Object -First 1
+    
+    if ($actualExe) {
+        $sig = Get-AuthenticodeSignature $actualExe.FullName
+        if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch "Microsoft") {
+            Write-ColoredLine "[FAILED] Signature invalid on $Name" Red
+            return
+        }
+        $proc = Start-Process -FilePath $actualExe.FullName -PassThru
+        $proc.WaitForExit()
+    }
+    Wait-Enter
+    Clear-Host
+}
+
+Download-Sysinternals -Name "Autoruns" -Zip "Autoruns.zip" -Exe "Autoruns.exe"
+Download-Sysinternals -Name "WinObj" -Zip "WinObj.zip" -Exe "WinObj.exe"
+Download-Sysinternals -Name "ProcessExplorer" -Zip "ProcessExplorer.zip" -Exe "procexp64.exe"
+
+# ==========================================
+# FINAL ATTESTATION
+# ==========================================
+if (-not $NoClock) { Write-Host "[$(Get-Date -Format 'HH:mm:ss')] " -NoNewline -ForegroundColor DarkGray }
+$EndTime = Get-Date
+$Elapsed = [math]::Round(($EndTime - $StartTime).TotalSeconds, 0)
+
+Write-Host "==================================================" -ForegroundColor Cyan
+Write-Host "  ATTESTATION" -ForegroundColor Cyan
+Write-Host "==================================================" -ForegroundColor Cyan
+Write-Host "  Script Hash : $ScriptHash"
+Write-Host "  Session     : $SessionId"
+Write-Host "  Started     : $($StartTime.ToString('yyyy-MM-dd HH:mm:ss'))"
+Write-Host "  Ended       : $($EndTime.ToString('yyyy-MM-dd HH:mm:ss'))"
+Write-Host "  Elapsed     : ${Elapsed}s"
+Write-Host "==================================================" -ForegroundColor Cyan
+Write-Host ""
+Write-Host "  IMPORTANT: The top and bottom hashes MUST MATCH." -ForegroundColor Yellow
+Write-Host "  Two different hashes in one video = SPLICED." -ForegroundColor Yellow
+Write-Host "==================================================" -ForegroundColor Cyan
+Write-Host ""
+
+if ($OutputJson) {
+    $outObj = @{
+        ScriptHash = $ScriptHash
+        SessionId = $SessionId
+        StartTime = $StartTime
+        EndTime = $EndTime
+        Elapsed = $Elapsed
+    }
+    $outObj | ConvertTo-Json | Out-File -FilePath $OutputJson -Encoding UTF8
+}
+Wait-Enter "Press Enter to exit."
