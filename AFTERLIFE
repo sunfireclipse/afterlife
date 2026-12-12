@@ -7,9 +7,6 @@ param(
 $ErrorActionPreference = "SilentlyContinue"
 $ProgressPreference = "SilentlyContinue"
 
-# ==========================================
-# HELPER FUNCTIONS
-# ==========================================
 function Write-ColoredLine {
     param([string]$Text, [ConsoleColor]$Color = 'White')
     $old = $Host.UI.RawUI.ForegroundColor
@@ -63,9 +60,6 @@ function Test-BinarySignature([string]$filePath) {
     }
 }
 
-# ==========================================
-# BANNER & SETUP
-# ==========================================
 Clear-Host
 Write-Host "                  ▄▀▀▀▄▄▄  ▄▄▄▀▀▀█                               ▄▄▄▀▀▀█  ▄▄░▀▀▄   ▄▀▀▀▄▄▄                " -ForegroundColor DarkBlue
 Write-Host "                 █▒  █▀▓░█  █   █                                 █   █   █  ▓█   █▒  █▀▓░█               " -ForegroundColor DarkBlue
@@ -85,9 +79,6 @@ if (-not $IsAdmin) {
     Wait-Enter
 }
 
-# ==========================================
-# IDENTITY
-# ==========================================
 $SessionId = -join ((48..57) + (97..102) | Get-Random -Count 6 | % {[char]$_})
 $StartTime = Get-Date
 try {
@@ -110,9 +101,6 @@ $baseFolder = "C:\Afterlife"
 if (Test-Path $baseFolder) { Remove-Item -Path $baseFolder -Recurse -Force -ErrorAction SilentlyContinue }
 New-Item -ItemType Directory -Path $baseFolder -Force | Out-Null
 
-# ==========================================
-# STEP 1
-# ==========================================
 Clear-Host
 Show-StepHeader "Tab 1/15"
 $pass = 0; $total = 4
@@ -141,9 +129,6 @@ if ($uac.EnableLUA -eq 1 -and $uac.ConsentPromptBehaviorAdmin -ge 2) {
 Show-Result $pass $total
 Wait-Enter
 
-# ==========================================
-# STEP 2
-# ==========================================
 Clear-Host
 Show-StepHeader "Tab 2/15"
 $pass = 0; $total = 1
@@ -176,9 +161,6 @@ if (-not $foundExc) { Write-Host " [PASS] No registry exclusions found." -Foregr
 Show-Result $pass $total
 Wait-Enter
 
-# ==========================================
-# STEP 3
-# ==========================================
 Clear-Host
 Show-StepHeader "Tab 3/15"
 $pass = 0; $total = 1
@@ -189,9 +171,6 @@ else { Write-Host " [PASS] No Defender exclusions." -ForegroundColor Green; $pas
 Show-Result $pass $total
 Wait-Enter
 
-# ==========================================
-# STEP 4
-# ==========================================
 Clear-Host
 Show-StepHeader "Tab 4/15"
 $pass = 0; $total = 1
@@ -208,9 +187,6 @@ if ($foundSus -eq 0) { Write-Host " [PASS] No known vulnerable drivers found." -
 Show-Result $pass $total
 Wait-Enter
 
-# ==========================================
-# STEP 5
-# ==========================================
 Clear-Host
 Show-StepHeader "Tab 5/15"
 $pass = 0; $total = 1
@@ -229,9 +205,6 @@ if ($masq -eq 0) { Write-Host " [PASS] No masqueraded system processes." -Foregr
 Show-Result $pass $total
 Wait-Enter
 
-# ==========================================
-# STEP 6
-# ==========================================
 Clear-Host
 Show-StepHeader "Tab 6/15"
 $pass = 0; $total = 0
@@ -278,9 +251,6 @@ if ($roblox) {
 Show-Result $pass $total
 Wait-Enter
 
-# ==========================================
-# STEP 7
-# ==========================================
 Clear-Host
 Show-StepHeader "Tab 7/15"
 $pass = 0; $total = 1
@@ -301,9 +271,6 @@ if ($unsignedCount -eq 0) { Write-Host " [PASS] No unsigned non-Windows DLLs in 
 Show-Result $pass $total
 Wait-Enter
 
-# ==========================================
-# STEP 8
-# ==========================================
 Clear-Host
 Show-StepHeader "Tab 8/15"
 $pass = 0; $total = 2
@@ -371,9 +338,6 @@ else { Write-Host " [PASS] No overlay windows." -ForegroundColor Green; $pass++ 
 Show-Result $pass $total
 Wait-Enter
 
-# ==========================================
-# STEP 9
-# ==========================================
 Clear-Host
 Show-StepHeader "Tab 9/15"
 $pass = 0; $total = 2
@@ -387,9 +351,6 @@ else { Write-Host " [PASS] No ViGEmBus driver." -ForegroundColor Green; $pass++ 
 Show-Result $pass $total
 Wait-Enter
 
-# ==========================================
-# STEP 10
-# ==========================================
 Clear-Host
 Show-StepHeader "Tab 10/15"
 $pass = 0; $total = 1
@@ -400,9 +361,6 @@ else { Write-Host " [PASS] Hosts file clean." -ForegroundColor Green; $pass++ }
 Show-Result $pass $total
 Wait-Enter
 
-# ==========================================
-# STEP 11
-# ==========================================
 Clear-Host
 Show-StepHeader "Tab 11/15"
 $pass = 0; $total = 1
@@ -426,9 +384,6 @@ if ($hyperv) {
 Show-Result $pass $total
 Wait-Enter
 
-# ==========================================
-# STEPS 12-15
-# ==========================================
 function Run-Sysinternals {
     param($Name, $Zip, $Exe, $TabNum, $Instr)
     Clear-Host
@@ -458,9 +413,6 @@ Run-Sysinternals -Name "Autoruns" -Zip "Autoruns.zip" -Exe "Autoruns.exe" -TabNu
 Run-Sysinternals -Name "WinObj" -Zip "WinObj.zip" -Exe "WinObj.exe" -TabNum 13 -Instr "Scroll through WinObj, then close it."
 Run-Sysinternals -Name "ProcessExplorer" -Zip "ProcessExplorer.zip" -Exe "procexp64.exe" -TabNum 14 -Instr "Scroll through Process Explorer, then close it."
 
-# ==========================================
-# FINAL ATTESTATION
-# ==========================================
 Clear-Host
 Show-StepHeader "Tab 15/15"
 $EndTime = Get-Date
