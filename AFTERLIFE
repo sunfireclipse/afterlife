@@ -22,6 +22,7 @@ function Wait-Enter {
     param([string]$Message = "Press Enter to continue...")
     Write-Host ""
     Write-Host $Message -ForegroundColor Yellow
+    Start-Sleep -Seconds 2
     # Flush any lingering keys in the buffer so it doesn't auto-skip
     while ([System.Console]::KeyAvailable) { [System.Console]::ReadKey($true) | Out-Null }
     
@@ -29,7 +30,6 @@ function Wait-Enter {
         if ([System.Console]::KeyAvailable) {
             $key = [System.Console]::ReadKey($true)
             if ($key.Key -eq "Enter") {
-                # Flush again just in case
                 while ([System.Console]::KeyAvailable) { [System.Console]::ReadKey($true) | Out-Null }
                 break 
             }
@@ -41,8 +41,10 @@ function Wait-Enter {
 function Show-StepHeader {
     param([string]$Title, [string]$Instruction)
     Clear-Host
+    Write-Host "==================================================" -ForegroundColor DarkCyan
     if (-not $NoClock) { Write-Host "[$(Get-Date -Format 'HH:mm:ss')] " -NoNewline -ForegroundColor DarkGray }
     Write-ColoredLine $Title White
+    Write-Host "==================================================" -ForegroundColor DarkCyan
     Write-ColoredLine "INSTRUCTION: $Instruction" Yellow
     Write-Host ""
 }
@@ -52,7 +54,9 @@ function Show-Result {
     $rate = if ($TotalCount -eq 0) { 100 } else { [math]::Round(($PassCount / $TotalCount) * 100) }
     $color = if ($rate -eq 100) { "Green" } elseif ($rate -ge 80) { "Yellow" } else { "Red" }
     Write-Host ""
-    Write-Host "Success Rate: $rate% ($PassCount / $TotalCount)" -ForegroundColor $color
+    Write-Host "==================================================" -ForegroundColor DarkCyan
+    Write-Host " RESULTS: $rate% PASSED ($PassCount / $TotalCount)" -ForegroundColor $color
+    Write-Host "==================================================" -ForegroundColor DarkCyan
 }
 
 function Test-BinarySignature([string]$filePath) {
@@ -370,7 +374,7 @@ function Run-Sysinternals {
     if ($actualExe) {
         $sig = Get-AuthenticodeSignature $actualExe.FullName
         if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch "Microsoft") {
-            Write-ColoredLine "[FAILED] Signature invalid on $Name" Red
+            Write-Host "[FAILED] Signature invalid on $Name" -ForegroundColor Red
         } else {
             $proc = Start-Process -FilePath $actualExe.FullName -PassThru
             $proc.WaitForExit()
