@@ -22,30 +22,21 @@ function Wait-Enter {
     param([string]$Message = "Press Enter to continue...")
     Write-Host ""
     Write-Host $Message -ForegroundColor Yellow
-    Start-Sleep -Seconds 2
-    # Flush any lingering keys in the buffer so it doesn't auto-skip
+    Start-Sleep -Milliseconds 500
+    # Flush buffer completely before waiting
     while ([System.Console]::KeyAvailable) { [System.Console]::ReadKey($true) | Out-Null }
-    
-    while ($true) {
-        if ([System.Console]::KeyAvailable) {
-            $key = [System.Console]::ReadKey($true)
-            if ($key.Key -eq "Enter") {
-                while ([System.Console]::KeyAvailable) { [System.Console]::ReadKey($true) | Out-Null }
-                break 
-            }
-        }
-        Start-Sleep -Milliseconds 50
-    }
+    # Native Pause blocks completely
+    $null = $Host.UI.RawUI.ReadKey("NoEcho,IncludeKeyDown")
+    Clear-Host
 }
 
 function Show-StepHeader {
     param([string]$Title, [string]$Instruction)
-    Clear-Host
     Write-Host "==================================================" -ForegroundColor DarkCyan
     if (-not $NoClock) { Write-Host "[$(Get-Date -Format 'HH:mm:ss')] " -NoNewline -ForegroundColor DarkGray }
     Write-ColoredLine $Title White
     Write-Host "==================================================" -ForegroundColor DarkCyan
-    Write-ColoredLine "INSTRUCTION: $Instruction" Yellow
+    if ($Instruction) { Write-ColoredLine "INSTRUCTION: $Instruction" Yellow }
     Write-Host ""
 }
 
@@ -137,22 +128,23 @@ Write-Host "  Session     : $SessionId"
 Write-Host "  Started     : $($StartTime.ToString('yyyy-MM-dd HH:mm:ss'))"
 Write-Host "==================================================" -ForegroundColor Cyan
 Write-Host ""
-Wait-Enter -Message "Press Enter to start the checks..."
+Wait-Enter -Message "Press Enter to start."
 
 $baseFolder = "C:\Afterlife"
 if (Test-Path $baseFolder) { Remove-Item -Path $baseFolder -Recurse -Force -ErrorAction SilentlyContinue }
 New-Item -ItemType Directory -Path $baseFolder -Force | Out-Null
 
 # ==========================================
-# STEP 1: SECURITY POSTURE
+# STEP 1
 # ==========================================
-Show-StepHeader "Tab 1/13: Security Posture" "Checking Core Isolation, Defender, and UAC status."
+Clear-Host
+Show-StepHeader "Tab 1/13" "Scanning system..."
 $pass = 0; $total = 4
 
 $dg = Get-CimInstance -Namespace root\Microsoft\Windows\DeviceGuard -ClassName Win32_DeviceGuard -ErrorAction SilentlyContinue
 $hvci = ($dg.SecurityServicesRunning -contains 2)
-if ($hvci) { Write-Host " [PASS] Memory Integrity (HVCI) is ON." -ForegroundColor Green; $pass++ }
-else { Write-Host " [FAIL] Memory Integrity (HVCI) is OFF." -ForegroundColor Red }
+if ($hvci) { Write-Host " [PASS] Memory Integrity is ON." -ForegroundColor Green; $pass++ }
+else { Write-Host " [FAIL] Memory Integrity is OFF." -ForegroundColor Red }
 
 $mp = Get-MpComputerStatus
 if ($mp.RealTimeProtectionEnabled -and $mp.IsTamperProtected) { Write-Host " [PASS] Defender RTP & Tamper Protection ON." -ForegroundColor Green; $pass++ }
@@ -174,9 +166,10 @@ Show-Result $pass $total
 Wait-Enter
 
 # ==========================================
-# STEP 2: DEFENDER EXCLUSIONS
+# STEP 2
 # ==========================================
-Show-StepHeader "Tab 2/13: Defender Exclusions" "Checking for paths excluded from scanning."
+Clear-Host
+Show-StepHeader "Tab 2/13" "Scanning system..."
 $pass = 0; $total = 1
 $mpPref = Get-MpPreference
 $exc = $mpPref.ExclusionPath
@@ -186,9 +179,10 @@ Show-Result $pass $total
 Wait-Enter
 
 # ==========================================
-# STEP 3: DRIVER AUDIT
+# STEP 3
 # ==========================================
-Show-StepHeader "Tab 3/13: Driver Audit" "Scanning for known vulnerable kernel drivers."
+Clear-Host
+Show-StepHeader "Tab 3/13" "Scanning system..."
 $pass = 0; $total = 1
 $susDrivers = @("gdrv.sys","gdrv2.sys","mhyprot2.sys","rtcpx64.sys","iqvw64e.sys","dbk64.sys","dbk32.sys","winring0.sys","winring0x64.sys","capcom.sys","asio.sys","asiodrv.sys","eene.sys","speedfan.sys","atsiv.sys","procexp.sys")
 $foundSus = 0
@@ -204,9 +198,10 @@ Show-Result $pass $total
 Wait-Enter
 
 # ==========================================
-# STEP 4: PROCESS MASQUERADE
+# STEP 4
 # ==========================================
-Show-StepHeader "Tab 4/13: Process Masquerade" "Checking for system binaries running outside System32."
+Clear-Host
+Show-StepHeader "Tab 4/13" "Scanning system..."
 $pass = 0; $total = 1
 $systemNames = @("svchost","csrss","lsass","smss","wininit","winlogon","services","dwm","conhost","rundll32","taskhostw","spoolsv","runtimebroker","sihost","fontdrvhost","dllhost","ctfmon","searchindexer","wmiprvse","lsaiso","audiodg")
 $winRoot = $env:SystemRoot.TrimEnd('\') + '\'
@@ -224,9 +219,10 @@ Show-Result $pass $total
 Wait-Enter
 
 # ==========================================
-# STEP 5: MEMORY & HOLLOWING
+# STEP 5
 # ==========================================
-Show-StepHeader "Tab 5/13: Memory & Hollowing" "Scanning for unbacked executable memory in processes."
+Clear-Host
+Show-StepHeader "Tab 5/13" "Scanning system..."
 $pass = 0; $total = 0
 $csharp = @"
 using System;
@@ -272,9 +268,10 @@ Show-Result $pass $total
 Wait-Enter
 
 # ==========================================
-# STEP 6: UNSIGNED DLL SCAN
+# STEP 6
 # ==========================================
-Show-StepHeader "Tab 6/13: Unsigned DLLs" "Scanning running processes for unsigned modules."
+Clear-Host
+Show-StepHeader "Tab 6/13" "Scanning system..."
 $pass = 0; $total = 1
 $unsignedCount = 0
 $robloxProc = Get-Process -Name "RobloxPlayerBeta" -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -294,10 +291,12 @@ Show-Result $pass $total
 Wait-Enter
 
 # ==========================================
-# STEP 7: NVIDIA STREAMPROOF
+# STEP 7
 # ==========================================
-Show-StepHeader "Tab 7/13: Streamproof Detection" "Checking for window affinity hiding."
-$pass = 0; $total = 1
+Clear-Host
+Show-StepHeader "Tab 7/13" "Scanning system..."
+$pass = 0; $total = 2
+
 $csharpStream = @"
 using System;
 using System.Text;
@@ -308,7 +307,10 @@ public class StreamCheck {
     [DllImport("user32.dll")] public static extern bool GetWindowDisplayAffinity(IntPtr hWnd, out uint dwAffinity);
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int count);
-    public static string Check() {
+    [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr hWnd, int nIndex);
+    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
+
+    public static string CheckHidden() {
         string hits = "";
         EnumWindows((hWnd, lParam) => {
             if (IsWindowVisible(hWnd)) {
@@ -316,7 +318,28 @@ public class StreamCheck {
                 if (GetWindowDisplayAffinity(hWnd, out affinity) && affinity != 0) {
                     StringBuilder sb = new StringBuilder(256);
                     GetWindowText(hWnd, sb, 256);
-                    hits += "Hidden window: " + sb.ToString() + "\n";
+                    hits += "Hidden Affinity: " + sb.ToString() + "\n";
+                }
+            }
+            return true;
+        }, IntPtr.Zero);
+        return hits;
+    }
+
+    public static string CheckOverlays() {
+        string hits = "";
+        EnumWindows((hWnd, lParam) => {
+            if (IsWindowVisible(hWnd)) {
+                int exStyle = GetWindowLong(hWnd, -20);
+                // WS_EX_LAYERED (0x80000) + WS_EX_TRANSPARENT (0x20) + WS_EX_TOPMOST (0x8)
+                if ((exStyle & 0x80000) != 0 && (exStyle & 0x20) != 0 && (exStyle & 0x8) != 0) {
+                    StringBuilder sb = new StringBuilder(256);
+                    GetWindowText(hWnd, sb, 256);
+                    if (sb.Length > 0) {
+                        uint pid;
+                        GetWindowThreadProcessId(hWnd, out pid);
+                        hits += "Layered Overlay: " + sb.ToString() + " (PID: " + pid + ")\n";
+                    }
                 }
             }
             return true;
@@ -326,128 +349,27 @@ public class StreamCheck {
 }
 "@
 Add-Type -TypeDefinition $csharpStream -ErrorAction SilentlyContinue
-$hits = [StreamCheck]::Check()
+
+$hits = [StreamCheck]::CheckHidden()
 if ($hits -ne "") { Write-Host " [FAIL] Streamproof windows detected:`n$hits" -ForegroundColor Red }
-else { Write-Host " [PASS] No windows hidden via DisplayAffinity." -ForegroundColor Green; $pass++ }
+else { Write-Host " [PASS] No windows hidden." -ForegroundColor Green; $pass++ }
+
+$overlays = [StreamCheck]::CheckOverlays()
+if ($overlays -ne "") { Write-Host " [FAIL] Transparent Overlay windows detected:`n$overlays" -ForegroundColor Red }
+else { Write-Host " [PASS] No overlay windows." -ForegroundColor Green; $pass++ }
+
 Show-Result $pass $total
 Wait-Enter
 
 # ==========================================
-# STEP 8: INPUT HARDWARE
+# STEP 8
 # ==========================================
-Show-StepHeader "Tab 8/13: Input Hardware" "Checking for Interception drivers and ViGEm."
+Clear-Host
+Show-StepHeader "Tab 8/13" "Scanning system..."
 $pass = 0; $total = 2
 $interception = Get-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e96f-e325-11ce-bfc1-08002be10318}" -Name UpperFilters -ErrorAction SilentlyContinue
 if ($interception.UpperFilters -contains "mouse" -or $interception.UpperFilters -contains "keyboard") { Write-Host " [FAIL] Interception driver detected." -ForegroundColor Red }
 else { Write-Host " [PASS] No Interception driver." -ForegroundColor Green; $pass++ }
 
 $vigem = Get-Service -Name "ViGEmBus" -ErrorAction SilentlyContinue
-if ($vigem) { Write-Host " [FAIL] ViGEmBus virtual gamepad driver detected." -ForegroundColor Red }
-else { Write-Host " [PASS] No ViGEmBus driver." -ForegroundColor Green; $pass++ }
-Show-Result $pass $total
-Wait-Enter
-
-# ==========================================
-# STEP 9: BROWSER & HOSTS
-# ==========================================
-Show-StepHeader "Tab 9/13: Browser & Hosts" "Checking for DNS redirects."
-$pass = 0; $total = 1
-$hosts = Get-Content "$env:SystemRoot\System32\drivers\etc\hosts" -ErrorAction SilentlyContinue
-$hits = $hosts | Where-Object { $_ -match 'roblox|rbxcdn|byfron' -and $_ -notmatch '^\s*#' }
-if ($hits) { Write-Host " [FAIL] Hosts file redirects detected." -ForegroundColor Red }
-else { Write-Host " [PASS] Hosts file clean." -ForegroundColor Green; $pass++ }
-Show-Result $pass $total
-Wait-Enter
-
-# ==========================================
-# STEPS 10-13: SYSINTERNALS
-# ==========================================
-function Run-Sysinternals {
-    param($Name, $Zip, $Exe, $TabNum)
-    Show-StepHeader "Tab $TabNum/13: $Name" "Scroll through the list, then close the window."
-    $url = "https://download.sysinternals.com/files/$Zip"
-    $zipPath = "C:\Afterlife\$Zip"
-    $extract = "C:\Afterlife\$Name"
-    Invoke-WebRequest -Uri $url -OutFile $zipPath -UseBasicParsing
-    Expand-Archive -Path $zipPath -DestinationPath $extract -Force
-    $actualExe = Get-ChildItem -Path $extract -Filter $Exe -Recurse | Where-Object { $_.FullName -notmatch "64|cmd" } | Select-Object -First 1
-    if ($actualExe) {
-        $sig = Get-AuthenticodeSignature $actualExe.FullName
-        if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch "Microsoft") {
-            Write-Host "[FAILED] Signature invalid on $Name" -ForegroundColor Red
-        } else {
-            $proc = Start-Process -FilePath $actualExe.FullName -PassThru
-            $proc.WaitForExit()
-            Write-Host " [PASS] $Name closed." -ForegroundColor Green
-            Show-Result 1 1
-        }
-    }
-    Wait-Enter
-}
-Run-Sysinternals -Name "Autoruns" -Zip "Autoruns.zip" -Exe "Autoruns.exe" -TabNum 10
-Run-Sysinternals -Name "WinObj" -Zip "WinObj.zip" -Exe "WinObj.exe" -TabNum 11
-Run-Sysinternals -Name "ProcessExplorer" -Zip "ProcessExplorer.zip" -Exe "procexp64.exe" -TabNum 12
-
-# ==========================================
-# FINAL ATTESTATION & PROCESS MONITOR
-# ==========================================
-Show-StepHeader "ATTESTATION & MONITOR" "Watching for file/process changes for 15 seconds..."
-$EndTime = Get-Date
-$Elapsed = [math]::Round(($EndTime - $StartTime).TotalSeconds, 0)
-
-# Background Monitor
-Write-Host "Monitoring system activity..." -ForegroundColor Yellow
-$watcher = New-Object System.IO.FileSystemWatcher
-$watcher.Path = "C:\"
-$watcher.IncludeSubdirectories = $true
-$watcher.EnableRaisingEvents = $true
-$Global:changes = @()
-
-$handler = Register-ObjectEvent $watcher "Created" -Action { $Global:changes += "CREATED: $($Event.SourceEventArgs.FullPath)" }
-$handler2 = Register-ObjectEvent $watcher "Deleted" -Action { $Global:changes += "DELETED: $($Event.SourceEventArgs.FullPath)" }
-
-$startProcs = Get-Process | Select-Object -ExpandProperty Id
-$timer = [Diagnostics.Stopwatch]::StartNew()
-while ($timer.Elapsed.TotalSeconds -lt 15) {
-    $currentProcs = Get-Process | Select-Object -ExpandProperty Id
-    $newProcs = $currentProcs | Where-Object { $startProcs -notcontains $_ }
-    foreach ($p in $newProcs) {
-        $pName = (Get-Process -Id $p).ProcessName
-        $Global:changes += "PROCESS STARTED: $pName (PID: $p)"
-    }
-    Start-Sleep -Milliseconds 500
-}
-Unregister-Event -SourceIdentifier $handler.Name
-Unregister-Event -SourceIdentifier $handler2.Name
-
-Write-Host "`n--- MONITOR LOG ---" -ForegroundColor Cyan
-if ($Global:changes.Count -eq 0) { Write-Host "No suspicious changes detected during finalization." -ForegroundColor Green }
-else { $Global:changes | ForEach-Object { Write-Host $_ -ForegroundColor Yellow } }
-
-Write-Host "`n==================================================" -ForegroundColor Cyan
-Write-Host "  ATTESTATION" -ForegroundColor Cyan
-Write-Host "==================================================" -ForegroundColor Cyan
-Write-Host "  Script Hash : $ScriptHash"
-Write-Host "  Session     : $SessionId"
-Write-Host "  Started     : $($StartTime.ToString('yyyy-MM-dd HH:mm:ss'))"
-Write-Host "  Ended       : $($EndTime.ToString('yyyy-MM-dd HH:mm:ss'))"
-Write-Host "  Elapsed     : ${Elapsed}s"
-Write-Host "==================================================" -ForegroundColor Cyan
-Write-Host ""
-Write-Host "  IMPORTANT: The top and bottom hashes MUST MATCH." -ForegroundColor Yellow
-Write-Host "  Two different hashes in one video = SPLICED." -ForegroundColor Yellow
-Write-Host "==================================================" -ForegroundColor Cyan
-Write-Host ""
-
-if ($OutputJson) {
-    $outObj = @{
-        ScriptHash = $ScriptHash
-        SessionId = $SessionId
-        StartTime = $StartTime
-        EndTime = $EndTime
-        Elapsed = $Elapsed
-        MonitorLog = $Global:changes
-    }
-    $outObj | ConvertTo-Json | Out-File -FilePath $OutputJson -Encoding UTF8
-}
-Wait-Enter "Press Enter to exit."
+if ($vigem) { Write-Host "
