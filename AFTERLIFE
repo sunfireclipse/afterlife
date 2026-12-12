@@ -8,7 +8,7 @@ $ErrorActionPreference = "SilentlyContinue"
 $ProgressPreference = "SilentlyContinue"
 
 # ==========================================
-# HELPER FUNCTIONS (Defined first so everything works)
+# HELPER FUNCTIONS
 # ==========================================
 function Write-ColoredLine {
     param([string]$Text, [ConsoleColor]$Color = 'White')
@@ -20,15 +20,21 @@ function Write-ColoredLine {
 
 function Wait-Enter {
     param([string]$Message = "Press Enter to continue...")
-    # 2-second cooldown to prevent macro spam
-    Start-Sleep -Seconds 2
+    Write-Host ""
     Write-Host $Message -ForegroundColor Yellow
+    # Flush any lingering keys in the buffer so it doesn't auto-skip
+    while ([System.Console]::KeyAvailable) { [System.Console]::ReadKey($true) | Out-Null }
+    
     while ($true) {
         if ([System.Console]::KeyAvailable) {
             $key = [System.Console]::ReadKey($true)
-            if ($key.Key -eq "Enter") { break }
+            if ($key.Key -eq "Enter") {
+                # Flush again just in case
+                while ([System.Console]::KeyAvailable) { [System.Console]::ReadKey($true) | Out-Null }
+                break 
+            }
         }
-        Start-Sleep -Milliseconds 100
+        Start-Sleep -Milliseconds 50
     }
 }
 
@@ -127,13 +133,14 @@ Write-Host "  Session     : $SessionId"
 Write-Host "  Started     : $($StartTime.ToString('yyyy-MM-dd HH:mm:ss'))"
 Write-Host "==================================================" -ForegroundColor Cyan
 Write-Host ""
+Wait-Enter -Message "Press Enter to start the checks..."
 
 $baseFolder = "C:\Afterlife"
 if (Test-Path $baseFolder) { Remove-Item -Path $baseFolder -Recurse -Force -ErrorAction SilentlyContinue }
 New-Item -ItemType Directory -Path $baseFolder -Force | Out-Null
 
 # ==========================================
-# STEP 1: SECURITY POSTURE (including UAC)
+# STEP 1: SECURITY POSTURE
 # ==========================================
 Show-StepHeader "Tab 1/13: Security Posture" "Checking Core Isolation, Defender, and UAC status."
 $pass = 0; $total = 4
