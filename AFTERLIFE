@@ -85,7 +85,6 @@ if (-not $IsAdmin) {
 # ==========================================
 # IDENTITY
 # ==========================================
-$SessionId = -join ((48..57) + (97..102) | Get-Random -Count 6 | % {[char]$_})
 $StartTime = Get-Date
 try {
     $bytes = (Invoke-WebRequest -Uri $SelfUrl -UseBasicParsing).Content
@@ -97,7 +96,6 @@ Write-Host "==================================================" -ForegroundColor
 Write-Host "  AFTERLIFE T2 IDENTITY" -ForegroundColor Cyan
 Write-Host "==================================================" -ForegroundColor Cyan
 Write-Host "  Script Hash : $ScriptHash"
-Write-Host "  Session     : $SessionId"
 Write-Host "  Started     : $($StartTime.ToString('yyyy-MM-dd HH:mm:ss'))"
 Write-Host "==================================================" -ForegroundColor Cyan
 Write-Host ""
@@ -111,7 +109,7 @@ New-Item -ItemType Directory -Path $baseFolder -Force | Out-Null
 # TAB 1
 # ==========================================
 Clear-Host
-Show-StepHeader "Tab 1/16"
+Show-StepHeader "Tab 1/15"
 $pass = 0; $total = 5
 
 $dg = Get-CimInstance -Namespace root\Microsoft\Windows\DeviceGuard -ClassName Win32_DeviceGuard -ErrorAction SilentlyContinue
@@ -150,7 +148,7 @@ Wait-Enter
 # TAB 2
 # ==========================================
 Clear-Host
-Show-StepHeader "Tab 2/16"
+Show-StepHeader "Tab 2/15"
 $pass = 0; $total = 1
 $regPaths = @(
     "HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Defender\Threats",
@@ -185,7 +183,7 @@ Wait-Enter
 # TAB 3
 # ==========================================
 Clear-Host
-Show-StepHeader "Tab 3/16"
+Show-StepHeader "Tab 3/15"
 $pass = 0; $total = 1
 $mpPref = Get-MpPreference
 $exc = $mpPref.ExclusionPath
@@ -198,7 +196,7 @@ Wait-Enter
 # TAB 4
 # ==========================================
 Clear-Host
-Show-StepHeader "Tab 4/16"
+Show-StepHeader "Tab 4/15"
 $pass = 0; $total = 1
 $susDrivers = @("gdrv.sys","gdrv2.sys","mhyprot2.sys","rtcpx64.sys","iqvw64e.sys","dbk64.sys","dbk32.sys","winring0.sys","winring0x64.sys","capcom.sys","asio.sys","asiodrv.sys","eene.sys","speedfan.sys","atsiv.sys","procexp.sys")
 $foundSus = 0
@@ -217,7 +215,7 @@ Wait-Enter
 # TAB 5
 # ==========================================
 Clear-Host
-Show-StepHeader "Tab 5/16"
+Show-StepHeader "Tab 5/15"
 $pass = 0; $total = 1
 $systemNames = @("svchost","csrss","lsass","smss","wininit","winlogon","services","dwm","conhost","rundll32","taskhostw","spoolsv","runtimebroker","sihost","fontdrvhost","dllhost","ctfmon","searchindexer","wmiprvse","lsaiso","audiodg")
 $winRoot = $env:SystemRoot.TrimEnd('\') + '\'
@@ -238,7 +236,7 @@ Wait-Enter
 # TAB 6
 # ==========================================
 Clear-Host
-Show-StepHeader "Tab 6/16"
+Show-StepHeader "Tab 6/15"
 $pass = 0; $total = 0
 $csharp = @"
 using System;
@@ -287,7 +285,7 @@ Wait-Enter
 # TAB 7
 # ==========================================
 Clear-Host
-Show-StepHeader "Tab 7/16"
+Show-StepHeader "Tab 7/15"
 $pass = 0; $total = 1
 $unsignedCount = 0
 $robloxProc = Get-Process -Name "RobloxPlayerBeta" -ErrorAction SilentlyContinue | Select-Object -First 1
@@ -310,7 +308,7 @@ Wait-Enter
 # TAB 8
 # ==========================================
 Clear-Host
-Show-StepHeader "Tab 8/16"
+Show-StepHeader "Tab 8/15"
 $pass = 0; $total = 2
 
 $csharpStream = @"
@@ -380,7 +378,7 @@ Wait-Enter
 # TAB 9
 # ==========================================
 Clear-Host
-Show-StepHeader "Tab 9/16"
+Show-StepHeader "Tab 9/15"
 $pass = 0; $total = 2
 $interception = Get-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e96f-e325-11ce-bfc1-08002be10318}" -Name UpperFilters -ErrorAction SilentlyContinue
 if ($interception.UpperFilters -contains "mouse" -or $interception.UpperFilters -contains "keyboard") { Write-Host " [FAIL] Interception driver detected." -ForegroundColor Red }
@@ -396,7 +394,7 @@ Wait-Enter
 # TAB 10
 # ==========================================
 Clear-Host
-Show-StepHeader "Tab 10/16"
+Show-StepHeader "Tab 10/15"
 $pass = 0; $total = 1
 $hosts = Get-Content "$env:SystemRoot\System32\drivers\etc\hosts" -ErrorAction SilentlyContinue
 $hits = $hosts | Where-Object { $_ -match 'roblox|rbxcdn|byfron' -and $_ -notmatch '^\s*#' }
@@ -409,7 +407,7 @@ Wait-Enter
 # TAB 11
 # ==========================================
 Clear-Host
-Show-StepHeader "Tab 11/16"
+Show-StepHeader "Tab 11/15"
 $pass = 0; $total = 1
 $cs = Get-CimInstance Win32_ComputerSystem
 $hyperv = $cs.HypervisorPresent
@@ -435,83 +433,173 @@ Wait-Enter
 # TAB 12
 # ==========================================
 Clear-Host
-Show-StepHeader "Tab 12/16"
+Show-StepHeader "Tab 12/15"
 $pass = 0; $total = 1
 Write-Host " Fetching execution logs..."
+
+$logResults = New-Object System.Collections.Generic.List[object]
+
+# --- Source 1: Windows 4688 ---
 $events = Get-WinEvent -LogName Security -FilterXPath "*[System[EventID=4688]]" -MaxEvents 500 -ErrorAction SilentlyContinue
-$logResults = @()
 if ($events) {
     foreach ($evt in $events) {
         $time = $evt.TimeCreated.ToString("yyyy-MM-dd HH:mm:ss")
         $xml = [xml]$evt.ToXml()
-        $user = $xml.Event.EventData.Data | Where-Object { $_.Name -eq 'SubjectUserName' } | Select-Object -ExpandProperty '#text'
-        $proc = $xml.Event.EventData.Data | Where-Object { $_.Name -eq 'NewProcessName' } | Select-Object -ExpandProperty '#text'
-        
-        $size = "N/A"
-        $sigStatus = "FileNotFound"
-        $sig = "N/A"
-        $created = "N/A"
-        $fileState = "Destroyed / Missing"
-        
+        $user = ($xml.Event.EventData.Data | Where-Object { $_.Name -eq 'SubjectUserName' } | Select-Object -First 1).'#text'
+        $proc = ($xml.Event.EventData.Data | Where-Object { $_.Name -eq 'NewProcessName' } | Select-Object -First 1).'#text'
+
+        $size = "N/A"; $sigStatus = "FileNotFound"; $sig = "N/A"; $created = "N/A"; $fileState = "Destroyed"
         if ($proc -and (Test-Path -LiteralPath $proc)) {
             $fileState = "Present"
             try {
                 $fi = Get-Item -LiteralPath $proc -ErrorAction SilentlyContinue
-                if ($fi) {
-                    $size = [math]::Round($fi.Length / 1KB, 2)
-                    $created = $fi.CreationTime.ToString("yyyy-MM-dd HH:mm:ss")
-                }
+                if ($fi) { $size = [math]::Round($fi.Length / 1KB, 2); $created = $fi.CreationTime.ToString("yyyy-MM-dd HH:mm:ss") }
                 $s = Get-AuthenticodeSignature -LiteralPath $proc -ErrorAction SilentlyContinue
-                if ($s) {
-                    $sigStatus = $s.Status
-                    if ($s.SignerCertificate) { $sig = $s.SignerCertificate.Subject }
-                }
+                if ($s) { $sigStatus = $s.Status; if ($s.SignerCertificate) { $sig = $s.SignerCertificate.Subject } }
             } catch {}
         }
 
-        $logResults += [PSCustomObject]@{
-            TimeRan = $time
-            User = $user
-            Process = $proc
-            FileState = $fileState
-            Created = $created
-            SizeKB = $size
+        $logResults.Add([PSCustomObject]@{
+            Source    = "Event 4688"
+            TimeRan   = $time
+            User      = $user
+            Process   = $proc
+            State     = $fileState
+            Created   = $created
+            SizeKB    = $size
             Signature = $sigStatus
             Publisher = $sig
-        }
+        })
     }
 }
 
+# --- Source 2: NirSoft ExecutedProgramsList ---
+$eplUrl = "https://www.nirsoft.net/utils/executedprogramslist.zip"
+$eplZip = "C:\Afterlife\ExecutedProgramsList.zip"
+$eplDir = "C:\Afterlife\ExecutedProgramsList"
+$eplTxt = "C:\Afterlife\epl_output.txt"
+
+try {
+    if (-not (Test-Path "$eplDir\ExecutedProgramsList.exe")) {
+        Invoke-WebRequest -Uri $eplUrl -OutFile $eplZip -UseBasicParsing
+        Expand-Archive -Path $eplZip -DestinationPath $eplDir -Force
+    }
+    $eplExe = Join-Path $eplDir "ExecutedProgramsList.exe"
+    if (Test-Path $eplExe) {
+        Start-Process -FilePath $eplExe -ArgumentList "/stab `"$eplTxt`"" -Wait -WindowStyle Hidden
+
+        if (Test-Path $eplTxt) {
+            $lines = Get-Content -LiteralPath $eplTxt -Encoding UTF8
+            for ($i = 1; $i -lt $lines.Count; $i++) {
+                $cols = $lines[$i] -split "`t"
+                if ($cols.Count -ge 3) {
+                    $procPath = $cols[1]
+                    $fileState = if ($procPath -and (Test-Path -LiteralPath $procPath)) { "Present" } else { "Destroyed" }
+                    $size = "N/A"; $sigStatus = "FileNotFound"; $sig = "N/A"; $created = "N/A"
+                    if ($fileState -eq "Present") {
+                        try {
+                            $fi = Get-Item -LiteralPath $procPath -ErrorAction SilentlyContinue
+                            if ($fi) { $size = [math]::Round($fi.Length / 1KB, 2); $created = $fi.CreationTime.ToString("yyyy-MM-dd HH:mm:ss") }
+                            $s = Get-AuthenticodeSignature -LiteralPath $procPath -ErrorAction SilentlyContinue
+                            if ($s) { $sigStatus = $s.Status; if ($s.SignerCertificate) { $sig = $s.SignerCertificate.Subject } }
+                        } catch {}
+                    }
+
+                    $logResults.Add([PSCustomObject]@{
+                        Source    = "NirSoft"
+                        TimeRan   = $cols[3]
+                        User      = ""
+                        Process   = $procPath
+                        State     = $fileState
+                        Created   = $created
+                        SizeKB    = $size
+                        Signature = $sigStatus
+                        Publisher = $sig
+                    })
+                }
+            }
+        }
+    }
+} catch {
+    Write-Host " [WARN] ExecutedProgramsList failed: $($_.Exception.Message)" -ForegroundColor DarkYellow
+}
+
 if ($logResults.Count -gt 0) {
-    Write-Host " [PASS] Loaded $($logResults.Count) events." -ForegroundColor Green
+    Write-Host " [PASS] Loaded $($logResults.Count) events. Opening log window..." -ForegroundColor Green
     $pass++
+
     Add-Type -AssemblyName System.Windows.Forms
     Add-Type -AssemblyName System.Drawing
+    [System.Windows.Forms.Application]::EnableVisualStyles()
+
     $form = New-Object System.Windows.Forms.Form
-    $form.Text = "AFTERLIFE - Execution Logs (4688)"
+    $form.Text = "AFTERLIFE - Execution Logs"
     $form.WindowState = 'Maximized'
     $form.Topmost = $true
-    $dgv = New-Object System.Windows.Forms.DataGridView
-    $dgv.Dock = 'Fill'
-    $dgv.ReadOnly = $true
-    $dgv.AutoSizeColumnsMode = 'AllCells'
-    $form.Controls.Add($dgv)
-    $dgv.DataSource = $logResults
+    $form.BackColor = [System.Drawing.Color]::FromArgb(12, 12, 12)
+    $form.ForeColor = [System.Drawing.Color]::White
+
+    $lv = New-Object System.Windows.Forms.ListView
+    $lv.Dock = 'Fill'
+    $lv.View = 'Details'
+    $lv.FullRowSelect = $true
+    $lv.GridLines = $true
+    $lv.BackColor = [System.Drawing.Color]::FromArgb(18, 18, 18)
+    $lv.ForeColor = [System.Drawing.Color]::White
+    $lv.Font = New-Object System.Drawing.Font("Consolas", 9)
+
+    [void]$lv.Columns.Add("Source", 80)
+    [void]$lv.Columns.Add("Time Ran", 140)
+    [void]$lv.Columns.Add("User", 100)
+    [void]$lv.Columns.Add("Process", 380)
+    [void]$lv.Columns.Add("State", 70)
+    [void]$lv.Columns.Add("Created", 140)
+    [void]$lv.Columns.Add("Size (KB)", 70)
+    [void]$lv.Columns.Add("Signature", 100)
+    [void]$lv.Columns.Add("Publisher", 200)
+
+    foreach ($r in $logResults) {
+        $item = New-Object System.Windows.Forms.ListViewItem($r.Source)
+        [void]$item.SubItems.Add($r.TimeRan)
+        [void]$item.SubItems.Add($r.User)
+        [void]$item.SubItems.Add($r.Process)
+        [void]$item.SubItems.Add($r.State)
+        [void]$item.SubItems.Add($r.Created)
+        [void]$item.SubItems.Add($r.SizeKB)
+        [void]$item.SubItems.Add($r.Signature)
+        [void]$item.SubItems.Add($r.Publisher)
+
+        if ($r.State -eq "Destroyed") { $item.ForeColor = [System.Drawing.Color]::FromArgb(255, 120, 120) }
+        elseif ($r.Signature -eq "Valid") { $item.ForeColor = [System.Drawing.Color]::FromArgb(150, 255, 150) }
+        elseif ($r.Signature -eq "Unsigned") { $item.ForeColor = [System.Drawing.Color]::FromArgb(255, 200, 100) }
+
+        [void]$lv.Items.Add($item)
+    }
+
+    $form.Controls.Add($lv)
+    $form.Add_Shown({ $lv.Focus() })
+
+    Write-Host ""
+    Write-Host " Most recent 40 executions:" -ForegroundColor Cyan
+    $logResults | Select-Object -First 40 | ForEach-Object {
+        Write-Host ("  [{0}] {1} | {2} | {3} | {4} | {5}" -f $_.Source, $_.TimeRan, $_.State, $_.Signature, $_.Process, $_.Publisher) -ForegroundColor Gray
+    }
+
     $form.ShowDialog() | Out-Null
 } else {
-    Write-Host " [INFO] No 4688 logs found (Audit Process Creation disabled)." -ForegroundColor Yellow
+    Write-Host " [INFO] No execution logs found." -ForegroundColor Yellow
     $pass++
 }
 Show-Result $pass $total
 Wait-Enter
 
 # ==========================================
-# TAB 13-15
+# TAB 13-14
 # ==========================================
 function Run-Sysinternals {
     param($Name, $Zip, $Exe, $TabNum, $Instr)
     Clear-Host
-    Show-StepHeader "Tab $TabNum/16"
+    Show-StepHeader "Tab $TabNum/15"
     Write-Host " $Instr" -ForegroundColor Yellow
     Write-Host ""
     $url = "https://download.sysinternals.com/files/$Zip"
@@ -535,13 +623,12 @@ function Run-Sysinternals {
 }
 Run-Sysinternals -Name "Autoruns" -Zip "Autoruns.zip" -Exe "Autoruns.exe" -TabNum 13 -Instr "Scroll through Autoruns, then close."
 Run-Sysinternals -Name "WinObj" -Zip "WinObj.zip" -Exe "WinObj.exe" -TabNum 14 -Instr "Scroll through WinObj, then close."
-Run-Sysinternals -Name "ProcessExplorer" -Zip "ProcessExplorer.zip" -Exe "procexp64.exe" -TabNum 15 -Instr "Scroll through Process Explorer, then close."
 
 # ==========================================
-# TAB 16
+# TAB 15: ATTESTATION
 # ==========================================
 Clear-Host
-Show-StepHeader "Tab 16/16"
+Show-StepHeader "Tab 15/15"
 $EndTime = Get-Date
 $Elapsed = [math]::Round(($EndTime - $StartTime).TotalSeconds, 0)
 
@@ -549,7 +636,6 @@ Write-Host "==================================================" -ForegroundColor
 Write-Host "  ATTESTATION" -ForegroundColor Cyan
 Write-Host "==================================================" -ForegroundColor Cyan
 Write-Host "  Script Hash : $ScriptHash"
-Write-Host "  Session     : $SessionId"
 Write-Host "  Started     : $($StartTime.ToString('yyyy-MM-dd HH:mm:ss'))"
 Write-Host "  Ended       : $($EndTime.ToString('yyyy-MM-dd HH:mm:ss'))"
 Write-Host "  Elapsed     : ${Elapsed}s"
@@ -563,7 +649,6 @@ Write-Host ""
 if ($OutputJson) {
     $outObj = @{
         ScriptHash = $ScriptHash
-        SessionId = $SessionId
         StartTime = $StartTime
         EndTime = $EndTime
         Elapsed = $Elapsed
