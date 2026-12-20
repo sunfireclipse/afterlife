@@ -60,7 +60,6 @@ function Test-BinarySignature([string]$filePath) {
     }
 }
 
-# Allowlist for processes whose unsigned modules should be ignored
 $Global:AllowListProcesses = @(
     "Discord", "DiscordPTB", "DiscordCanary", "Steam", "SteamService", "steamwebhelper",
     "obs64", "obs32", "Spotify", "chrome", "msedge", "firefox", "brave", "opera",
@@ -71,8 +70,7 @@ $Global:AllowListProcesses = @(
     "Battle.net", "EpicGamesLauncher", "RiotClientServices", "LeagueClient",
     "explorer", "SearchHost", "StartMenuExperienceHost", "TextInputHost",
     "ShellExperienceHost", "RuntimeBroker", "ApplicationFrameHost", "SearchApp",
-    "CalculatorApp", "WindowsTerminal", "conhost",
-    "Afterlife" # our own script folder
+    "CalculatorApp", "WindowsTerminal", "conhost", "Afterlife"
 )
 
 function Is-AllowedProcess([string]$procName, [string]$procPath) {
@@ -81,7 +79,6 @@ function Is-AllowedProcess([string]$procName, [string]$procPath) {
     foreach ($a in $Global:AllowListProcesses) {
         if ($n -eq $a.ToLower().TrimEnd('.exe')) { return $true }
     }
-    # Also allow anything under Program Files with a known publisher
     return $false
 }
 
@@ -316,8 +313,6 @@ Write-Host " (this takes ~10-30 seconds)" -ForegroundColor DarkGray
 Write-Host ""
 
 $pass = 0; $total = 2
-
-# Count how many processes were scanned, how many unsigned modules found
 $scannedCount = 0
 $unsignedFound = New-Object System.Collections.Generic.List[object]
 $skippedCount = 0
@@ -328,20 +323,17 @@ foreach ($proc in Get-Process) {
         $procName = $proc.ProcessName
         $procPath = $proc.Path
 
-        # Skip our own process and the allowlist
         if ($proc.Id -eq $PID) { continue }
         if (Is-AllowedProcess $procName $procPath) { $skippedCount++; continue }
 
         $scannedCount++
 
-        # Walk loaded modules
         foreach ($mod in $proc.Modules) {
             try {
                 $modPath = $mod.FileName
                 if ([string]::IsNullOrWhiteSpace($modPath)) { continue }
                 if ($modPath.StartsWith($winRootCheck, [StringComparison]::OrdinalIgnoreCase)) { continue }
 
-                # Verify signature
                 $sig = Test-BinarySignature $modPath
                 if ($sig.IsSuspicious) {
                     $unsignedFound.Add([PSCustomObject]@{
@@ -488,7 +480,6 @@ $hyperv = $cs.HypervisorPresent
 if ($hyperv) {
     $dg = Get-CimInstance -Namespace root\Microsoft\Windows\DeviceGuard -ClassName Win32_DeviceGuard -ErrorAction SilentlyContinue
     $hvci = ($dg.SecurityServicesRunning -contains 2)
-    
     if ($hvci) {
         Write-Host " [INFO] Hyper-V present (Tied to Core Isolation)." -ForegroundColor Green
         $pass++
@@ -558,7 +549,6 @@ try {
     $eplExe = Join-Path $eplDir "ExecutedProgramsList.exe"
     if (Test-Path $eplExe) {
         Start-Process -FilePath $eplExe -ArgumentList "/stab `"$eplTxt`"" -Wait -WindowStyle Hidden
-
         if (Test-Path $eplTxt) {
             $lines = Get-Content -LiteralPath $eplTxt -Encoding UTF8
             for ($i = 1; $i -lt $lines.Count; $i++) {
@@ -570,4 +560,160 @@ try {
                     if ($fileState -eq "Present") {
                         try {
                             $fi = Get-Item -LiteralPath $procPath -ErrorAction SilentlyContinue
-                            if ($fi) { $size = [math]::Round($fi.Length / 1KB, 2);
+                            if ($fi) { $size = [math]::Round($fi.Length / 1KB, 2); $created = $fi.CreationTime.ToString("yyyy-MM-dd HH:mm:ss") }
+                            $s = Get-AuthenticodeSignature -LiteralPath $procPath -ErrorAction SilentlyContinue
+                            if ($s) { $sigStatus = $s.Status; if ($s.SignerCertificate) { $sig = $s.SignerCertificate.Subject } }
+                        } catch {}
+                    }
+
+                    $logResults.Add([PSCustomObject]@{
+                        Source    = "NirSoft"
+                        TimeRan   = $cols[3]
+                        User      = ""
+                        Process   = $procPath
+                        State     = $fileState
+                        Created   = $created
+                        SizeKB    = $size
+                        Signature = $sigStatus
+                        Publisher = $sig
+                    })
+                }
+            }
+        }
+    }
+} catch {
+    Write-Host " [WARN] ExecutedProgramsList failed: $($_.Exception.Message)" -ForegroundColor DarkYellow
+}
+
+if ($logResults.Count -gt 0) {
+    Write-Host " [PASS] Loaded $($logResults.Count) events. Opening log window..." -ForegroundColor Green
+    $pass++
+
+    Add-Type -AssemblyName System.Windows.Forms
+    Add-Type -AssemblyName System.Drawing
+    [System.Windows.Forms.Application]::EnableVisualStyles()
+
+    $form = New-Object System.Windows.Forms.Form
+    $form.Text = "AFTERLIFE - Execution Logs"
+    $form.WindowState = 'Maximized'
+    $form.Topmost = $true
+    $form.BackColor = [System.Drawing.Color]::FromArgb(12, 12, 12)
+    $form.ForeColor = [System.Drawing.Color]::White
+
+    $lv = New-Object System.Windows.Forms.ListView
+    $lv.Dock = 'Fill'
+    $lv.View = 'Details'
+    $lv.FullRowSelect = $true
+    $lv.GridLines = $true
+    $lv.BackColor = [System.Drawing.Color]::FromArgb(18, 18, 18)
+    $lv.ForeColor = [System.Drawing.Color]::White
+    $lv.Font = New-Object System.Drawing.Font("Consolas", 9)
+
+    [void]$lv.Columns.Add("Source", 80)
+    [void]$lv.Columns.Add("Time Ran", 140)
+    [void]$lv.Columns.Add("User", 100)
+    [void]$lv.Columns.Add("Process", 380)
+    [void]$lv.Columns.Add("State", 70)
+    [void]$lv.Columns.Add("Created", 140)
+    [void]$lv.Columns.Add("Size (KB)", 70)
+    [void]$lv.Columns.Add("Signature", 100)
+    [void]$lv.Columns.Add("Publisher", 200)
+
+    foreach ($r in $logResults) {
+        $item = New-Object System.Windows.Forms.ListViewItem($r.Source)
+        [void]$item.SubItems.Add($r.TimeRan)
+        [void]$item.SubItems.Add($r.User)
+        [void]$item.SubItems.Add($r.Process)
+        [void]$item.SubItems.Add($r.State)
+        [void]$item.SubItems.Add($r.Created)
+        [void]$item.SubItems.Add($r.SizeKB)
+        [void]$item.SubItems.Add($r.Signature)
+        [void]$item.SubItems.Add($r.Publisher)
+
+        if ($r.State -eq "Destroyed") { $item.ForeColor = [System.Drawing.Color]::FromArgb(255, 120, 120) }
+        elseif ($r.Signature -eq "Valid") { $item.ForeColor = [System.Drawing.Color]::FromArgb(150, 255, 150) }
+        elseif ($r.Signature -eq "Unsigned") { $item.ForeColor = [System.Drawing.Color]::FromArgb(255, 200, 100) }
+
+        [void]$lv.Items.Add($item)
+    }
+
+    $form.Controls.Add($lv)
+    $form.Add_Shown({ $lv.Focus() })
+
+    Write-Host ""
+    Write-Host " Most recent 40 executions:" -ForegroundColor Cyan
+    $logResults | Select-Object -First 40 | ForEach-Object {
+        Write-Host ("  [{0}] {1} | {2} | {3} | {4} | {5}" -f $_.Source, $_.TimeRan, $_.State, $_.Signature, $_.Process, $_.Publisher) -ForegroundColor Gray
+    }
+
+    $form.ShowDialog() | Out-Null
+} else {
+    Write-Host " [INFO] No execution logs found." -ForegroundColor Yellow
+    $pass++
+}
+Show-Result $pass $total
+Wait-Enter
+
+# ==========================================
+# TAB 13-14
+# ==========================================
+function Run-Sysinternals {
+    param($Name, $Zip, $Exe, $TabNum, $Instr)
+    Clear-Host
+    Show-StepHeader "Tab $TabNum/15"
+    Write-Host " $Instr" -ForegroundColor Yellow
+    Write-Host ""
+    $url = "https://download.sysinternals.com/files/$Zip"
+    $zipPath = "C:\Afterlife\$Zip"
+    $extract = "C:\Afterlife\$Name"
+    Invoke-WebRequest -Uri $url -OutFile $zipPath -UseBasicParsing
+    Expand-Archive -Path $zipPath -DestinationPath $extract -Force
+    $actualExe = Get-ChildItem -Path $extract -Filter $Exe -Recurse | Where-Object { $_.FullName -notmatch "64|cmd" } | Select-Object -First 1
+    if ($actualExe) {
+        $sig = Get-AuthenticodeSignature $actualExe.FullName
+        if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch "Microsoft") {
+            Write-Host "[FAILED] Signature invalid on $Name" -ForegroundColor Red
+        } else {
+            $proc = Start-Process -FilePath $actualExe.FullName -PassThru
+            $proc.WaitForExit()
+            Write-Host " [PASS] $Name closed." -ForegroundColor Green
+            Show-Result 1 1
+        }
+    }
+    Wait-Enter
+}
+Run-Sysinternals -Name "Autoruns" -Zip "Autoruns.zip" -Exe "Autoruns.exe" -TabNum 13 -Instr "Scroll through Autoruns, then close."
+Run-Sysinternals -Name "WinObj" -Zip "WinObj.zip" -Exe "WinObj.exe" -TabNum 14 -Instr "Scroll through WinObj, then close."
+
+# ==========================================
+# TAB 15: ATTESTATION
+# ==========================================
+Clear-Host
+Show-StepHeader "Tab 15/15"
+$EndTime = Get-Date
+$Elapsed = [math]::Round(($EndTime - $StartTime).TotalSeconds, 0)
+
+Write-Host "==================================================" -ForegroundColor Cyan
+Write-Host "  ATTESTATION" -ForegroundColor Cyan
+Write-Host "==================================================" -ForegroundColor Cyan
+Write-Host "  Script Hash : $ScriptHash"
+Write-Host "  Started     : $($StartTime.ToString('yyyy-MM-dd HH:mm:ss'))"
+Write-Host "  Ended       : $($EndTime.ToString('yyyy-MM-dd HH:mm:ss'))"
+Write-Host "  Elapsed     : ${Elapsed}s"
+Write-Host "==================================================" -ForegroundColor Cyan
+Write-Host ""
+Write-Host "  IMPORTANT: The top and bottom hashes MUST MATCH." -ForegroundColor Yellow
+Write-Host "  Two different hashes in one video = SPLICED." -ForegroundColor Yellow
+Write-Host "==================================================" -ForegroundColor Cyan
+Write-Host ""
+
+if ($OutputJson) {
+    $outObj = @{
+        ScriptHash = $ScriptHash
+        StartTime = $StartTime
+        EndTime = $EndTime
+        Elapsed = $Elapsed
+    }
+    $outObj | ConvertTo-Json | Out-File -FilePath $OutputJson -Encoding UTF8
+}
+Wait-Enter "Press Enter to exit."
