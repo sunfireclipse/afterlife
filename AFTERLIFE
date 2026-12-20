@@ -53,38 +53,32 @@ function Test-BinarySignature([string]$filePath) {
         return @{ IsSigned = $false; IsSuspicious = $true; Status = "Unsigned" }
     }
     switch ($sig.Status) {
-        "Valid"         { return @{ IsSigned = $true;  IsSuspicious = $false; Status = "Valid"; Publisher = $sig.SignerCertificate.Subject } }
-        "HashMismatch"  { return @{ IsSigned = $true;  IsSuspicious = $true;  Status = "TamperedBinary" } }
-        "NotTrusted"    { return @{ IsSigned = $true;  IsSuspicious = $true;  Status = "UntrustedRoot" } }
-        default         { return @{ IsSigned = $true;  IsSuspicious = $true;  Status = $sig.Status } }
+        "Valid"        { return @{ IsSigned = $true; IsSuspicious = $false; Status = "Valid"; Publisher = $sig.SignerCertificate.Subject } }
+        "HashMismatch" { return @{ IsSigned = $true; IsSuspicious = $true; Status = "TamperedBinary" } }
+        "NotTrusted"   { return @{ IsSigned = $true; IsSuspicious = $true; Status = "UntrustedRoot" } }
+        default        { return @{ IsSigned = $true; IsSuspicious = $true; Status = $sig.Status } }
     }
 }
 
-$Global:AllowListProcesses = @(
-    "Discord", "DiscordPTB", "DiscordCanary", "Steam", "SteamService", "steamwebhelper",
-    "obs64", "obs32", "Spotify", "chrome", "msedge", "firefox", "brave", "opera",
-    "Code", "idea64", "pycharm64", "devenv", "Rider", "DataGrip",
-    "Teams", "ms-teams", "Slack", "Zoom", "Skype", "OneDrive",
-    "nvidia share", "nvspcap64", "nvidia web helper", "GeForceExperience",
-    "RazerSynapse", "RazerCentralService", "Synapse3", "iCUE", "MSIAfterburner", "RivaTunerStatisticsServer",
-    "Battle.net", "EpicGamesLauncher", "RiotClientServices", "LeagueClient",
-    "explorer", "SearchHost", "StartMenuExperienceHost", "TextInputHost",
-    "ShellExperienceHost", "RuntimeBroker", "ApplicationFrameHost", "SearchApp",
-    "CalculatorApp", "WindowsTerminal", "conhost", "Afterlife"
+$AllowList = @(
+    "discord","discordptb","discordcanary","steam","steamservice","steamwebhelper",
+    "obs64","obs32","spotify","chrome","msedge","firefox","brave","opera",
+    "code","idea64","pycharm64","devenv","rider","datagrip",
+    "teams","ms-teams","slack","zoom","skype","onedrive",
+    "nvidia share","nvspcap64","nvidia web helper","geforceexperience",
+    "razersynapse","razercentralservice","synapse3","icue","msiafterburner","rivaruntimestatisticsserver",
+    "battle.net","epicgameslauncher","riotclientservices","leagueclient",
+    "explorer","searchhost","startmenuexperiencehost","textinputhost",
+    "shellexperiencehost","runtimebroker","applicationframehost","searchapp",
+    "calculatorapp","windowsterminal","conhost","afterlife"
 )
 
-function Is-AllowedProcess([string]$procName, [string]$procPath) {
-    if ([string]::IsNullOrWhiteSpace($procName)) { return $false }
-    $n = $procName.ToLower().TrimEnd('.exe')
-    foreach ($a in $Global:AllowListProcesses) {
-        if ($n -eq $a.ToLower().TrimEnd('.exe')) { return $true }
-    }
-    return $false
+function Is-Allowed([string]$n) {
+    if ([string]::IsNullOrWhiteSpace($n)) { return $false }
+    $l = $n.ToLower().TrimEnd('.exe')
+    return ($AllowList -contains $l)
 }
 
-# ==========================================
-# BANNER
-# ==========================================
 Clear-Host
 Write-Host "                  ▄▀▀▀▄▄▄  ▄▄▄▀▀▀█                               ▄▄▄▀▀▀█  ▄▄░▀▀▄   ▄▀▀▀▄▄▄                " -ForegroundColor DarkBlue
 Write-Host "                 █▒  █▀▓░█  █   █                                 █   █   █  ▓█   █▒  █▀▓░█               " -ForegroundColor DarkBlue
@@ -104,9 +98,6 @@ if (-not $IsAdmin) {
     Wait-Enter
 }
 
-# ==========================================
-# IDENTITY
-# ==========================================
 $StartTime = Get-Date
 try {
     $bytes = (Invoke-WebRequest -Uri $SelfUrl -UseBasicParsing).Content
@@ -127,136 +118,85 @@ $baseFolder = "C:\Afterlife"
 if (Test-Path $baseFolder) { Remove-Item -Path $baseFolder -Recurse -Force -ErrorAction SilentlyContinue }
 New-Item -ItemType Directory -Path $baseFolder -Force | Out-Null
 
-# ==========================================
-# TAB 1
-# ==========================================
 Clear-Host
 Show-StepHeader "Tab 1/15"
 $pass = 0; $total = 5
-
 $dg = Get-CimInstance -Namespace root\Microsoft\Windows\DeviceGuard -ClassName Win32_DeviceGuard -ErrorAction SilentlyContinue
-$hvci = ($dg.SecurityServicesRunning -contains 2)
-if ($hvci) { Write-Host " [PASS] Memory Integrity is ON." -ForegroundColor Green; $pass++ }
-else { Write-Host " [FAIL] Memory Integrity is OFF." -ForegroundColor Red }
-
+if ($dg.SecurityServicesRunning -contains 2) { Write-Host " [PASS] Memory Integrity is ON." -ForegroundColor Green; $pass++ } else { Write-Host " [FAIL] Memory Integrity is OFF." -ForegroundColor Red }
 $mp = Get-MpComputerStatus
-if ($mp.RealTimeProtectionEnabled -and $mp.IsTamperProtected) { Write-Host " [PASS] Defender RTP & Tamper Protection ON." -ForegroundColor Green; $pass++ }
-else { Write-Host " [FAIL] Defender RTP or Tamper Protection OFF." -ForegroundColor Red }
-
+if ($mp.RealTimeProtectionEnabled -and $mp.IsTamperProtected) { Write-Host " [PASS] Defender RTP & Tamper Protection ON." -ForegroundColor Green; $pass++ } else { Write-Host " [FAIL] Defender RTP or Tamper Protection OFF." -ForegroundColor Red }
 $vbd = (Get-ItemProperty "HKLM:\SYSTEM\CurrentControlSet\Control\CI\Config" -EA SilentlyContinue).VulnerableDriverBlocklistEnable -eq 1
-if ($vbd) { Write-Host " [PASS] Vulnerable Driver Blocklist is ON." -ForegroundColor Green; $pass++ }
-else { Write-Host " [FAIL] Vulnerable Driver Blocklist is OFF." -ForegroundColor Red }
-
-$uacKey = "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System"
-$uac = Get-ItemProperty -Path $uacKey -ErrorAction SilentlyContinue
-if ($uac.EnableLUA -eq 1 -and $uac.ConsentPromptBehaviorAdmin -ge 2) {
-    Write-Host " [PASS] UAC is ON." -ForegroundColor Green; $pass++
-} else {
-    Write-Host " [FAIL] UAC is OFF." -ForegroundColor Red
-}
-
+if ($vbd) { Write-Host " [PASS] Vulnerable Driver Blocklist is ON." -ForegroundColor Green; $pass++ } else { Write-Host " [FAIL] Vulnerable Driver Blocklist is OFF." -ForegroundColor Red }
+$uac = Get-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\System" -ErrorAction SilentlyContinue
+if ($uac.EnableLUA -eq 1 -and $uac.ConsentPromptBehaviorAdmin -ge 2) { Write-Host " [PASS] UAC is ON." -ForegroundColor Green; $pass++ } else { Write-Host " [FAIL] UAC is OFF." -ForegroundColor Red }
 $monitors = Get-CimInstance -Namespace root\wmi -ClassName WmiMonitorBasicDisplayParams -ErrorAction SilentlyContinue
 $monCount = if ($monitors) { ($monitors | Measure-Object).Count } else { 0 }
-if ($monCount -le 1) {
-    Write-Host " [PASS] Single monitor detected ($monCount connected)." -ForegroundColor Green; $pass++
-} else {
-    Write-Host " [FAIL] Multiple monitors detected ($monCount connected). Disconnect all but one." -ForegroundColor Red
-}
-
+if ($monCount -le 1) { Write-Host " [PASS] Single monitor detected ($monCount)." -ForegroundColor Green; $pass++ } else { Write-Host " [FAIL] $monCount monitors detected." -ForegroundColor Red }
 Show-Result $pass $total
 Wait-Enter
 
-# ==========================================
-# TAB 2
-# ==========================================
 Clear-Host
 Show-StepHeader "Tab 2/15"
 $pass = 0; $total = 1
 $regPaths = @(
-    "HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Defender\Threats",
-    "HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Defender\Threats\ThreatIDDefaultAction",
-    "HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Defender\Threats\ThreatSeverityDefaultAction",
-    "HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Defender\Threats\ThreatTypeDefaultAction",
-    "HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Defender\Exclusions",
-    "HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Defender\Exclusions\Extensions",
-    "HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Defender\Exclusions\IpAddresses",
-    "HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Defender\Exclusions\Paths",
-    "HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Defender\Exclusions\Processes",
-    "HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Windows Defender\Exclusions\TemporaryPaths"
+    "HKLM:\SOFTWARE\Microsoft\Windows Defender\Threats",
+    "HKLM:\SOFTWARE\Microsoft\Windows Defender\Threats\ThreatIDDefaultAction",
+    "HKLM:\SOFTWARE\Microsoft\Windows Defender\Threats\ThreatSeverityDefaultAction",
+    "HKLM:\SOFTWARE\Microsoft\Windows Defender\Threats\ThreatTypeDefaultAction",
+    "HKLM:\SOFTWARE\Microsoft\Windows Defender\Exclusions",
+    "HKLM:\SOFTWARE\Microsoft\Windows Defender\Exclusions\Extensions",
+    "HKLM:\SOFTWARE\Microsoft\Windows Defender\Exclusions\IpAddresses",
+    "HKLM:\SOFTWARE\Microsoft\Windows Defender\Exclusions\Paths",
+    "HKLM:\SOFTWARE\Microsoft\Windows Defender\Exclusions\Processes",
+    "HKLM:\SOFTWARE\Microsoft\Windows Defender\Exclusions\TemporaryPaths"
 )
-$foundExc = $false
+$found = $false
 foreach ($p in $regPaths) {
-    $psPath = $p -replace "HKEY_LOCAL_MACHINE", "HKLM:"
-    if (Test-Path $psPath) {
-        $props = Get-ItemProperty $psPath -ErrorAction SilentlyContinue
-        $values = $props.PSObject.Properties | Where-Object { $_.Name -notlike "PS*" -and $_.Name -ne "(default)" }
-        if ($values.Count -gt 0) {
-            $valText = ($values | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ", "
-            Write-Host " [FAIL] $($p.Split('\')[-1]) -> $valText" -ForegroundColor Red
-            $foundExc = $true
-        }
+    if (Test-Path $p) {
+        $props = Get-ItemProperty $p -ErrorAction SilentlyContinue
+        $vals = $props.PSObject.Properties | Where-Object { $_.Name -notlike "PS*" -and $_.Name -ne "(default)" }
+        if ($vals.Count -gt 0) { Write-Host " [FAIL] $($p.Split('\')[-1]) has entries." -ForegroundColor Red; $found = $true }
     }
 }
-if (-not $foundExc) { Write-Host " [PASS] No registry exclusions found." -ForegroundColor Green; $pass++ }
+if (-not $found) { Write-Host " [PASS] No registry exclusions found." -ForegroundColor Green; $pass++ }
 Show-Result $pass $total
 Wait-Enter
 
-# ==========================================
-# TAB 3
-# ==========================================
 Clear-Host
 Show-StepHeader "Tab 3/15"
 $pass = 0; $total = 1
-$mpPref = Get-MpPreference
-$exc = $mpPref.ExclusionPath
-if ($exc) { Write-Host " [FAIL] Exclusion Paths: $($exc -join ', ')" -ForegroundColor Red }
-else { Write-Host " [PASS] No Defender exclusions." -ForegroundColor Green; $pass++ }
+$exc = (Get-MpPreference).ExclusionPath
+if ($exc) { Write-Host " [FAIL] Exclusion Paths: $($exc -join ', ')" -ForegroundColor Red } else { Write-Host " [PASS] No Defender exclusions." -ForegroundColor Green; $pass++ }
 Show-Result $pass $total
 Wait-Enter
 
-# ==========================================
-# TAB 4
-# ==========================================
 Clear-Host
 Show-StepHeader "Tab 4/15"
 $pass = 0; $total = 1
-$susDrivers = @("gdrv.sys","gdrv2.sys","mhyprot2.sys","rtcpx64.sys","iqvw64e.sys","dbk64.sys","dbk32.sys","winring0.sys","winring0x64.sys","capcom.sys","asio.sys","asiodrv.sys","eene.sys","speedfan.sys","atsiv.sys","procexp.sys")
+$susDrivers = @("gdrv","gdrv2","mhyprot2","rtcpx64","iqvw64e","dbk64","dbk32","winring0","winring0x64","capcom","asio","asiodrv","eene","speedfan","atsiv","procexp")
 $foundSus = 0
 foreach ($drv in $susDrivers) {
-    $base = $drv -replace '\.sys$', ''
-    if (Test-Path "HKLM:\SYSTEM\CurrentControlSet\Services\$base") {
-        Write-Host " [FAIL] Suspicious driver loaded: $drv" -ForegroundColor Red
-        $foundSus++
-    }
+    if (Test-Path "HKLM:\SYSTEM\CurrentControlSet\Services\$drv") { Write-Host " [FAIL] Suspicious driver: $drv" -ForegroundColor Red; $foundSus++ }
 }
 if ($foundSus -eq 0) { Write-Host " [PASS] No known vulnerable drivers found." -ForegroundColor Green; $pass++ }
 Show-Result $pass $total
 Wait-Enter
 
-# ==========================================
-# TAB 5
-# ==========================================
 Clear-Host
 Show-StepHeader "Tab 5/15"
 $pass = 0; $total = 1
-$systemNames = @("svchost","csrss","lsass","smss","wininit","winlogon","services","dwm","conhost","rundll32","taskhostw","spoolsv","runtimebroker","sihost","fontdrvhost","dllhost","ctfmon","searchindexer","wmiprvse","lsaiso","audiodg")
+$sysNames = @("svchost","csrss","lsass","smss","wininit","winlogon","services","dwm","conhost","rundll32","taskhostw","spoolsv","runtimebroker","sihost","fontdrvhost","dllhost","ctfmon","searchindexer","wmiprvse","lsaiso","audiodg")
 $winRoot = $env:SystemRoot.TrimEnd('\') + '\'
 $masq = 0
 foreach ($p in Get-Process) {
-    if ($systemNames -contains $p.ProcessName.ToLower() -and $p.Path -match '^[A-Za-z]:\\') {
-        if (-not $p.Path.StartsWith($winRoot, [StringComparison]::OrdinalIgnoreCase)) {
-            Write-Host " [FAIL] Masqueraded process: $($p.ProcessName) at $($p.Path)" -ForegroundColor Red
-            $masq++
-        }
+    if ($sysNames -contains $p.ProcessName.ToLower() -and $p.Path -match '^[A-Za-z]:\\') {
+        if (-not $p.Path.StartsWith($winRoot, [StringComparison]::OrdinalIgnoreCase)) { Write-Host " [FAIL] Masqueraded: $($p.ProcessName) at $($p.Path)" -ForegroundColor Red; $masq++ }
     }
 }
 if ($masq -eq 0) { Write-Host " [PASS] No masqueraded system processes." -ForegroundColor Green; $pass++ }
 Show-Result $pass $total
 Wait-Enter
 
-# ==========================================
-# TAB 6
-# ==========================================
 Clear-Host
 Show-StepHeader "Tab 6/15"
 $pass = 0; $total = 0
@@ -297,85 +237,49 @@ Add-Type -TypeDefinition $csharp -ErrorAction SilentlyContinue
 $roblox = Get-Process -Name "RobloxPlayerBeta","RobloxPlayer","Roblox" -ErrorAction SilentlyContinue | Select-Object -First 1
 if ($roblox) {
     $total++
-    if ([MemScan]::Check($roblox.Id)) { Write-Host " [FAIL] Hollowed memory detected in Roblox." -ForegroundColor Red }
-    else { Write-Host " [PASS] No hollowing detected in Roblox." -ForegroundColor Green; $pass++ }
-} else { Write-Host " [SKIP] Roblox is not running." -ForegroundColor DarkGray }
+    if ([MemScan]::Check($roblox.Id)) { Write-Host " [FAIL] Hollowed memory detected." -ForegroundColor Red } else { Write-Host " [PASS] No hollowing detected." -ForegroundColor Green; $pass++ }
+} else { Write-Host " [SKIP] Roblox not running." -ForegroundColor DarkGray }
 Show-Result $pass $total
 Wait-Enter
 
-# ==========================================
-# TAB 7
-# ==========================================
 Clear-Host
 Show-StepHeader "Tab 7/15"
-Write-Host " Scanning all process modules for unsigned DLLs..."
-Write-Host " (this takes ~10-30 seconds)" -ForegroundColor DarkGray
-Write-Host ""
-
+Write-Host " Scanning all process modules for unsigned DLLs..." -ForegroundColor Gray
 $pass = 0; $total = 2
-$scannedCount = 0
-$unsignedFound = New-Object System.Collections.Generic.List[object]
-$skippedCount = 0
+$scanned = 0
+$unsigned = New-Object System.Collections.Generic.List[object]
 $winRootCheck = $env:SystemRoot.TrimEnd('\') + '\'
-
 foreach ($proc in Get-Process) {
     try {
-        $procName = $proc.ProcessName
-        $procPath = $proc.Path
-
         if ($proc.Id -eq $PID) { continue }
-        if (Is-AllowedProcess $procName $procPath) { $skippedCount++; continue }
-
-        $scannedCount++
-
+        if (Is-Allowed $proc.ProcessName) { continue }
+        $scanned++
         foreach ($mod in $proc.Modules) {
             try {
-                $modPath = $mod.FileName
-                if ([string]::IsNullOrWhiteSpace($modPath)) { continue }
-                if ($modPath.StartsWith($winRootCheck, [StringComparison]::OrdinalIgnoreCase)) { continue }
-
-                $sig = Test-BinarySignature $modPath
+                $mp = $mod.FileName
+                if ([string]::IsNullOrWhiteSpace($mp)) { continue }
+                if ($mp.StartsWith($winRootCheck, [StringComparison]::OrdinalIgnoreCase)) { continue }
+                $sig = Test-BinarySignature $mp
                 if ($sig.IsSuspicious) {
-                    $unsignedFound.Add([PSCustomObject]@{
-                        ProcessName = $procName
-                        ProcessId   = $proc.Id
-                        ModuleName  = [System.IO.Path]::GetFileName($modPath)
-                        ModulePath  = $modPath
-                        Signature   = $sig.Status
-                    })
+                    $unsigned.Add([PSCustomObject]@{ Proc = $proc.ProcessName; Module = [System.IO.Path]::GetFileName($mp); Path = $mp; Sig = $sig.Status })
                 }
-            } catch { }
+            } catch {}
         }
-    } catch { }
+    } catch {}
 }
-
-Write-Host " Scanned $scannedCount processes, skipped $skippedCount allowlisted." -ForegroundColor Gray
-
-if ($unsignedFound.Count -eq 0) {
-    Write-Host " [PASS] No unsigned DLLs loaded in any running process." -ForegroundColor Green
-    $pass++
+Write-Host " Scanned $scanned processes." -ForegroundColor Gray
+if ($unsigned.Count -eq 0) {
+    Write-Host " [PASS] No unsigned DLLs loaded." -ForegroundColor Green; $pass++
 } else {
-    Write-Host " [FAIL] $($unsignedFound.Count) unsigned DLL(s) detected:" -ForegroundColor Red
-    Write-Host ""
-    Write-Host " Unique modules:" -ForegroundColor Yellow
-    $unsignedFound | Select-Object -ExpandProperty ModuleName -Unique | ForEach-Object { Write-Host "   - $_" -ForegroundColor Yellow }
-    Write-Host ""
-    Write-Host " Top processes with unsigned DLLs:" -ForegroundColor Yellow
-    $unsignedFound | Group-Object ProcessName | Sort-Object Count -Descending | Select-Object -First 10 | ForEach-Object {
-        Write-Host "   $($_.Name): $($_.Count) module(s)" -ForegroundColor Yellow
-    }
+    Write-Host " [FAIL] $($unsigned.Count) unsigned DLL(s) detected." -ForegroundColor Red
+    $unsigned | Select-Object -ExpandProperty Module -Unique | Select-Object -First 20 | ForEach-Object { Write-Host "   - $_" -ForegroundColor Yellow }
 }
-
 Show-Result $pass $total
 Wait-Enter
 
-# ==========================================
-# TAB 8
-# ==========================================
 Clear-Host
 Show-StepHeader "Tab 8/15"
 $pass = 0; $total = 2
-
 $csharpStream = @"
 using System;
 using System.Text;
@@ -387,8 +291,6 @@ public class StreamCheck {
     [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hWnd);
     [DllImport("user32.dll")] public static extern int GetWindowText(IntPtr hWnd, StringBuilder text, int count);
     [DllImport("user32.dll")] public static extern int GetWindowLong(IntPtr hWnd, int nIndex);
-    [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint lpdwProcessId);
-
     public static string CheckHidden() {
         string hits = "";
         EnumWindows((hWnd, lParam) => {
@@ -404,7 +306,6 @@ public class StreamCheck {
         }, IntPtr.Zero);
         return hits;
     }
-
     public static string CheckOverlays() {
         string hits = "";
         EnumWindows((hWnd, lParam) => {
@@ -413,11 +314,7 @@ public class StreamCheck {
                 if ((exStyle & 0x80000) != 0 && (exStyle & 0x20) != 0 && (exStyle & 0x8) != 0) {
                     StringBuilder sb = new StringBuilder(256);
                     GetWindowText(hWnd, sb, 256);
-                    if (sb.Length > 0) {
-                        uint pid;
-                        GetWindowThreadProcessId(hWnd, out pid);
-                        hits += "Layered Overlay: " + sb.ToString() + " (PID: " + pid + ")\n";
-                    }
+                    if (sb.Length > 0) hits += "Overlay: " + sb.ToString() + "\n";
                 }
             }
             return true;
@@ -427,272 +324,131 @@ public class StreamCheck {
 }
 "@
 Add-Type -TypeDefinition $csharpStream -ErrorAction SilentlyContinue
-
-$hits = [StreamCheck]::CheckHidden()
-if ($hits -ne "") { Write-Host " [FAIL] Streamproof windows detected:`n$hits" -ForegroundColor Red }
-else { Write-Host " [PASS] No windows hidden." -ForegroundColor Green; $pass++ }
-
-$overlays = [StreamCheck]::CheckOverlays()
-if ($overlays -ne "") { Write-Host " [FAIL] Transparent Overlay windows detected:`n$overlays" -ForegroundColor Red }
-else { Write-Host " [PASS] No overlay windows." -ForegroundColor Green; $pass++ }
-
+$h = [StreamCheck]::CheckHidden()
+if ($h -ne "") { Write-Host " [FAIL] Streamproof windows:`n$h" -ForegroundColor Red } else { Write-Host " [PASS] No hidden windows." -ForegroundColor Green; $pass++ }
+$o = [StreamCheck]::CheckOverlays()
+if ($o -ne "") { Write-Host " [FAIL] Overlay windows:`n$o" -ForegroundColor Red } else { Write-Host " [PASS] No overlay windows." -ForegroundColor Green; $pass++ }
 Show-Result $pass $total
 Wait-Enter
 
-# ==========================================
-# TAB 9
-# ==========================================
 Clear-Host
 Show-StepHeader "Tab 9/15"
 $pass = 0; $total = 2
-$interception = Get-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e96f-e325-11ce-bfc1-08002be10318}" -Name UpperFilters -ErrorAction SilentlyContinue
-if ($interception.UpperFilters -contains "mouse" -or $interception.UpperFilters -contains "keyboard") { Write-Host " [FAIL] Interception driver detected." -ForegroundColor Red }
-else { Write-Host " [PASS] No Interception driver." -ForegroundColor Green; $pass++ }
-
-$vigem = Get-Service -Name "ViGEmBus" -ErrorAction SilentlyContinue
-if ($vigem) { Write-Host " [FAIL] ViGEmBus virtual gamepad driver detected." -ForegroundColor Red }
-else { Write-Host " [PASS] No ViGEmBus driver." -ForegroundColor Green; $pass++ }
+$inter = Get-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\Class\{4d36e96f-e325-11ce-bfc1-08002be10318}" -Name UpperFilters -ErrorAction SilentlyContinue
+if ($inter.UpperFilters -contains "mouse" -or $inter.UpperFilters -contains "keyboard") { Write-Host " [FAIL] Interception driver detected." -ForegroundColor Red } else { Write-Host " [PASS] No Interception driver." -ForegroundColor Green; $pass++ }
+if (Get-Service -Name "ViGEmBus" -ErrorAction SilentlyContinue) { Write-Host " [FAIL] ViGEmBus detected." -ForegroundColor Red } else { Write-Host " [PASS] No ViGEmBus." -ForegroundColor Green; $pass++ }
 Show-Result $pass $total
 Wait-Enter
 
-# ==========================================
-# TAB 10
-# ==========================================
 Clear-Host
 Show-StepHeader "Tab 10/15"
 $pass = 0; $total = 1
 $hosts = Get-Content "$env:SystemRoot\System32\drivers\etc\hosts" -ErrorAction SilentlyContinue
 $hits = $hosts | Where-Object { $_ -match 'roblox|rbxcdn|byfron' -and $_ -notmatch '^\s*#' }
-if ($hits) { Write-Host " [FAIL] Hosts file redirects detected." -ForegroundColor Red }
-else { Write-Host " [PASS] Hosts file clean." -ForegroundColor Green; $pass++ }
+if ($hits) { Write-Host " [FAIL] Hosts redirects detected." -ForegroundColor Red } else { Write-Host " [PASS] Hosts file clean." -ForegroundColor Green; $pass++ }
 Show-Result $pass $total
 Wait-Enter
 
-# ==========================================
-# TAB 11
-# ==========================================
 Clear-Host
 Show-StepHeader "Tab 11/15"
 $pass = 0; $total = 1
 $cs = Get-CimInstance Win32_ComputerSystem
-$hyperv = $cs.HypervisorPresent
-
-if ($hyperv) {
+if ($cs.HypervisorPresent) {
     $dg = Get-CimInstance -Namespace root\Microsoft\Windows\DeviceGuard -ClassName Win32_DeviceGuard -ErrorAction SilentlyContinue
-    $hvci = ($dg.SecurityServicesRunning -contains 2)
-    if ($hvci) {
-        Write-Host " [INFO] Hyper-V present (Tied to Core Isolation)." -ForegroundColor Green
-        $pass++
-    } else {
-        Write-Host " [FAIL] Hyper-V present but Core Isolation is OFF." -ForegroundColor Red
-    }
-} else {
-    Write-Host " [PASS] No Hypervisor detected." -ForegroundColor Green
-    $pass++
-}
+    if ($dg.SecurityServicesRunning -contains 2) { Write-Host " [INFO] Hyper-V tied to Core Isolation." -ForegroundColor Green; $pass++ } else { Write-Host " [FAIL] Hyper-V without Core Isolation." -ForegroundColor Red }
+} else { Write-Host " [PASS] No Hypervisor." -ForegroundColor Green; $pass++ }
 Show-Result $pass $total
 Wait-Enter
 
-# ==========================================
-# TAB 12
-# ==========================================
 Clear-Host
 Show-StepHeader "Tab 12/15"
 $pass = 0; $total = 1
 Write-Host " Fetching execution logs..."
-
-$logResults = New-Object System.Collections.Generic.List[object]
-
-$events = Get-WinEvent -LogName Security -FilterXPath "*[System[EventID=4688]]" -MaxEvents 500 -ErrorAction SilentlyContinue
-if ($events) {
-    foreach ($evt in $events) {
+$logs = New-Object System.Collections.Generic.List[object]
+$events = Get-WinEvent -LogName Security -FilterXPath "*[System[EventID=4688]]" -MaxEvents 300 -ErrorAction SilentlyContinue
+foreach ($evt in $events) {
+    try {
         $time = $evt.TimeCreated.ToString("yyyy-MM-dd HH:mm:ss")
         $xml = [xml]$evt.ToXml()
         $user = ($xml.Event.EventData.Data | Where-Object { $_.Name -eq 'SubjectUserName' } | Select-Object -First 1).'#text'
         $proc = ($xml.Event.EventData.Data | Where-Object { $_.Name -eq 'NewProcessName' } | Select-Object -First 1).'#text'
-
-        $size = "N/A"; $sigStatus = "FileNotFound"; $sig = "N/A"; $created = "N/A"; $fileState = "Destroyed"
-        if ($proc -and (Test-Path -LiteralPath $proc)) {
-            $fileState = "Present"
-            try {
-                $fi = Get-Item -LiteralPath $proc -ErrorAction SilentlyContinue
-                if ($fi) { $size = [math]::Round($fi.Length / 1KB, 2); $created = $fi.CreationTime.ToString("yyyy-MM-dd HH:mm:ss") }
-                $s = Get-AuthenticodeSignature -LiteralPath $proc -ErrorAction SilentlyContinue
-                if ($s) { $sigStatus = $s.Status; if ($s.SignerCertificate) { $sig = $s.SignerCertificate.Subject } }
-            } catch {}
+        $state = if ($proc -and (Test-Path -LiteralPath $proc)) { "Present" } else { "Destroyed" }
+        $size = "N/A"; $sig = "N/A"; $created = "N/A"
+        if ($state -eq "Present") {
+            $fi = Get-Item -LiteralPath $proc -ErrorAction SilentlyContinue
+            if ($fi) { $size = [math]::Round($fi.Length / 1KB, 2); $created = $fi.CreationTime.ToString("yyyy-MM-dd HH:mm:ss") }
+            $s = Get-AuthenticodeSignature -LiteralPath $proc -ErrorAction SilentlyContinue
+            if ($s) { $sig = $s.Status }
         }
-
-        $logResults.Add([PSCustomObject]@{
-            Source    = "Event 4688"
-            TimeRan   = $time
-            User      = $user
-            Process   = $proc
-            State     = $fileState
-            Created   = $created
-            SizeKB    = $size
-            Signature = $sigStatus
-            Publisher = $sig
-        })
-    }
+        $logs.Add([PSCustomObject]@{ Source="4688"; TimeRan=$time; User=$user; Process=$proc; State=$state; Created=$created; SizeKB=$size; Sig=$sig })
+    } catch {}
 }
-
-$eplUrl = "https://www.nirsoft.net/utils/executedprogramslist.zip"
-$eplZip = "C:\Afterlife\ExecutedProgramsList.zip"
-$eplDir = "C:\Afterlife\ExecutedProgramsList"
-$eplTxt = "C:\Afterlife\epl_output.txt"
-
-try {
-    if (-not (Test-Path "$eplDir\ExecutedProgramsList.exe")) {
-        Invoke-WebRequest -Uri $eplUrl -OutFile $eplZip -UseBasicParsing
-        Expand-Archive -Path $eplZip -DestinationPath $eplDir -Force
-    }
-    $eplExe = Join-Path $eplDir "ExecutedProgramsList.exe"
-    if (Test-Path $eplExe) {
-        Start-Process -FilePath $eplExe -ArgumentList "/stab `"$eplTxt`"" -Wait -WindowStyle Hidden
-        if (Test-Path $eplTxt) {
-            $lines = Get-Content -LiteralPath $eplTxt -Encoding UTF8
-            for ($i = 1; $i -lt $lines.Count; $i++) {
-                $cols = $lines[$i] -split "`t"
-                if ($cols.Count -ge 3) {
-                    $procPath = $cols[1]
-                    $fileState = if ($procPath -and (Test-Path -LiteralPath $procPath)) { "Present" } else { "Destroyed" }
-                    $size = "N/A"; $sigStatus = "FileNotFound"; $sig = "N/A"; $created = "N/A"
-                    if ($fileState -eq "Present") {
-                        try {
-                            $fi = Get-Item -LiteralPath $procPath -ErrorAction SilentlyContinue
-                            if ($fi) { $size = [math]::Round($fi.Length / 1KB, 2); $created = $fi.CreationTime.ToString("yyyy-MM-dd HH:mm:ss") }
-                            $s = Get-AuthenticodeSignature -LiteralPath $procPath -ErrorAction SilentlyContinue
-                            if ($s) { $sigStatus = $s.Status; if ($s.SignerCertificate) { $sig = $s.SignerCertificate.Subject } }
-                        } catch {}
-                    }
-
-                    $logResults.Add([PSCustomObject]@{
-                        Source    = "NirSoft"
-                        TimeRan   = $cols[3]
-                        User      = ""
-                        Process   = $procPath
-                        State     = $fileState
-                        Created   = $created
-                        SizeKB    = $size
-                        Signature = $sigStatus
-                        Publisher = $sig
-                    })
-                }
-            }
-        }
-    }
-} catch {
-    Write-Host " [WARN] ExecutedProgramsList failed: $($_.Exception.Message)" -ForegroundColor DarkYellow
-}
-
-if ($logResults.Count -gt 0) {
-    Write-Host " [PASS] Loaded $($logResults.Count) events. Opening log window..." -ForegroundColor Green
-    $pass++
-
+if ($logs.Count -gt 0) {
+    Write-Host " [PASS] Loaded $($logs.Count) events." -ForegroundColor Green; $pass++
     Add-Type -AssemblyName System.Windows.Forms
     Add-Type -AssemblyName System.Drawing
-    [System.Windows.Forms.Application]::EnableVisualStyles()
-
     $form = New-Object System.Windows.Forms.Form
     $form.Text = "AFTERLIFE - Execution Logs"
     $form.WindowState = 'Maximized'
     $form.Topmost = $true
-    $form.BackColor = [System.Drawing.Color]::FromArgb(12, 12, 12)
-    $form.ForeColor = [System.Drawing.Color]::White
-
     $lv = New-Object System.Windows.Forms.ListView
-    $lv.Dock = 'Fill'
-    $lv.View = 'Details'
-    $lv.FullRowSelect = $true
-    $lv.GridLines = $true
-    $lv.BackColor = [System.Drawing.Color]::FromArgb(18, 18, 18)
-    $lv.ForeColor = [System.Drawing.Color]::White
-    $lv.Font = New-Object System.Drawing.Font("Consolas", 9)
-
-    [void]$lv.Columns.Add("Source", 80)
-    [void]$lv.Columns.Add("Time Ran", 140)
-    [void]$lv.Columns.Add("User", 100)
-    [void]$lv.Columns.Add("Process", 380)
-    [void]$lv.Columns.Add("State", 70)
-    [void]$lv.Columns.Add("Created", 140)
-    [void]$lv.Columns.Add("Size (KB)", 70)
-    [void]$lv.Columns.Add("Signature", 100)
-    [void]$lv.Columns.Add("Publisher", 200)
-
-    foreach ($r in $logResults) {
-        $item = New-Object System.Windows.Forms.ListViewItem($r.Source)
-        [void]$item.SubItems.Add($r.TimeRan)
-        [void]$item.SubItems.Add($r.User)
-        [void]$item.SubItems.Add($r.Process)
-        [void]$item.SubItems.Add($r.State)
-        [void]$item.SubItems.Add($r.Created)
-        [void]$item.SubItems.Add($r.SizeKB)
-        [void]$item.SubItems.Add($r.Signature)
-        [void]$item.SubItems.Add($r.Publisher)
-
-        if ($r.State -eq "Destroyed") { $item.ForeColor = [System.Drawing.Color]::FromArgb(255, 120, 120) }
-        elseif ($r.Signature -eq "Valid") { $item.ForeColor = [System.Drawing.Color]::FromArgb(150, 255, 150) }
-        elseif ($r.Signature -eq "Unsigned") { $item.ForeColor = [System.Drawing.Color]::FromArgb(255, 200, 100) }
-
-        [void]$lv.Items.Add($item)
+    $lv.Dock = 'Fill'; $lv.View = 'Details'; $lv.FullRowSelect = $true; $lv.GridLines = $true
+    [void]$lv.Columns.Add("Source",70); [void]$lv.Columns.Add("Time Ran",140); [void]$lv.Columns.Add("User",100)
+    [void]$lv.Columns.Add("Process",350); [void]$lv.Columns.Add("State",70); [void]$lv.Columns.Add("Created",140)
+    [void]$lv.Columns.Add("Size (KB)",70); [void]$lv.Columns.Add("Sig",80)
+    foreach ($r in $logs) {
+        $it = New-Object System.Windows.Forms.ListViewItem($r.Source)
+        [void]$it.SubItems.Add($r.TimeRan); [void]$it.SubItems.Add($r.User); [void]$it.SubItems.Add($r.Process)
+        [void]$it.SubItems.Add($r.State); [void]$it.SubItems.Add($r.Created); [void]$it.SubItems.Add($r.SizeKB); [void]$it.SubItems.Add($r.Sig)
+        [void]$lv.Items.Add($it)
     }
-
     $form.Controls.Add($lv)
-    $form.Add_Shown({ $lv.Focus() })
-
     Write-Host ""
-    Write-Host " Most recent 40 executions:" -ForegroundColor Cyan
-    $logResults | Select-Object -First 40 | ForEach-Object {
-        Write-Host ("  [{0}] {1} | {2} | {3} | {4} | {5}" -f $_.Source, $_.TimeRan, $_.State, $_.Signature, $_.Process, $_.Publisher) -ForegroundColor Gray
-    }
-
+    Write-Host " Recent 30 executions:" -ForegroundColor Cyan
+    $logs | Select-Object -First 30 | ForEach-Object { Write-Host ("  [{0}] {1} | {2} | {3}" -f $_.Source,$_.TimeRan,$_.State,$_.Process) -ForegroundColor Gray }
     $form.ShowDialog() | Out-Null
 } else {
-    Write-Host " [INFO] No execution logs found." -ForegroundColor Yellow
-    $pass++
+    Write-Host " [INFO] No 4688 logs found." -ForegroundColor Yellow; $pass++
 }
 Show-Result $pass $total
 Wait-Enter
 
-# ==========================================
-# TAB 13-14
-# ==========================================
-function Run-Sysinternals {
-    param($Name, $Zip, $Exe, $TabNum, $Instr)
-    Clear-Host
-    Show-StepHeader "Tab $TabNum/15"
-    Write-Host " $Instr" -ForegroundColor Yellow
-    Write-Host ""
-    $url = "https://download.sysinternals.com/files/$Zip"
-    $zipPath = "C:\Afterlife\$Zip"
-    $extract = "C:\Afterlife\$Name"
-    Invoke-WebRequest -Uri $url -OutFile $zipPath -UseBasicParsing
-    Expand-Archive -Path $zipPath -DestinationPath $extract -Force
-    $actualExe = Get-ChildItem -Path $extract -Filter $Exe -Recurse | Where-Object { $_.FullName -notmatch "64|cmd" } | Select-Object -First 1
-    if ($actualExe) {
-        $sig = Get-AuthenticodeSignature $actualExe.FullName
-        if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch "Microsoft") {
-            Write-Host "[FAILED] Signature invalid on $Name" -ForegroundColor Red
-        } else {
-            $proc = Start-Process -FilePath $actualExe.FullName -PassThru
-            $proc.WaitForExit()
-            Write-Host " [PASS] $Name closed." -ForegroundColor Green
-            Show-Result 1 1
-        }
+Clear-Host
+Show-StepHeader "Tab 13/15"
+Write-Host " Scroll through Autoruns, then close it." -ForegroundColor Yellow
+$url = "https://download.sysinternals.com/files/Autoruns.zip"
+Invoke-WebRequest -Uri $url -OutFile "C:\Afterlife\Autoruns.zip" -UseBasicParsing
+Expand-Archive -Path "C:\Afterlife\Autoruns.zip" -DestinationPath "C:\Afterlife\Autoruns" -Force
+$exe = Get-ChildItem -Path "C:\Afterlife\Autoruns" -Filter "Autoruns.exe" -Recurse | Where-Object { $_.FullName -notmatch "64|cmd" } | Select-Object -First 1
+if ($exe) {
+    $sig = Get-AuthenticodeSignature $exe.FullName
+    if ($sig.Status -eq 'Valid' -and $sig.SignerCertificate.Subject -match "Microsoft") {
+        $p = Start-Process -FilePath $exe.FullName -PassThru; $p.WaitForExit()
+        Write-Host " [PASS] Autoruns closed." -ForegroundColor Green; Show-Result 1 1
     }
-    Wait-Enter
 }
-Run-Sysinternals -Name "Autoruns" -Zip "Autoruns.zip" -Exe "Autoruns.exe" -TabNum 13 -Instr "Scroll through Autoruns, then close."
-Run-Sysinternals -Name "WinObj" -Zip "WinObj.zip" -Exe "WinObj.exe" -TabNum 14 -Instr "Scroll through WinObj, then close."
+Wait-Enter
 
-# ==========================================
-# TAB 15: ATTESTATION
-# ==========================================
+Clear-Host
+Show-StepHeader "Tab 14/15"
+Write-Host " Scroll through WinObj, then close it." -ForegroundColor Yellow
+$url = "https://download.sysinternals.com/files/WinObj.zip"
+Invoke-WebRequest -Uri $url -OutFile "C:\Afterlife\WinObj.zip" -UseBasicParsing
+Expand-Archive -Path "C:\Afterlife\WinObj.zip" -DestinationPath "C:\Afterlife\WinObj" -Force
+$exe = Get-ChildItem -Path "C:\Afterlife\WinObj" -Filter "WinObj.exe" -Recurse | Where-Object { $_.FullName -notmatch "64|cmd" } | Select-Object -First 1
+if ($exe) {
+    $sig = Get-AuthenticodeSignature $exe.FullName
+    if ($sig.Status -eq 'Valid' -and $sig.SignerCertificate.Subject -match "Microsoft") {
+        $p = Start-Process -FilePath $exe.FullName -PassThru; $p.WaitForExit()
+        Write-Host " [PASS] WinObj closed." -ForegroundColor Green; Show-Result 1 1
+    }
+}
+Wait-Enter
+
 Clear-Host
 Show-StepHeader "Tab 15/15"
 $EndTime = Get-Date
 $Elapsed = [math]::Round(($EndTime - $StartTime).TotalSeconds, 0)
-
 Write-Host "==================================================" -ForegroundColor Cyan
 Write-Host "  ATTESTATION" -ForegroundColor Cyan
 Write-Host "==================================================" -ForegroundColor Cyan
@@ -706,14 +462,8 @@ Write-Host "  IMPORTANT: The top and bottom hashes MUST MATCH." -ForegroundColor
 Write-Host "  Two different hashes in one video = SPLICED." -ForegroundColor Yellow
 Write-Host "==================================================" -ForegroundColor Cyan
 Write-Host ""
-
 if ($OutputJson) {
-    $outObj = @{
-        ScriptHash = $ScriptHash
-        StartTime = $StartTime
-        EndTime = $EndTime
-        Elapsed = $Elapsed
-    }
-    $outObj | ConvertTo-Json | Out-File -FilePath $OutputJson -Encoding UTF8
+    $out = @{ ScriptHash=$ScriptHash; StartTime=$StartTime; EndTime=$EndTime; Elapsed=$Elapsed }
+    $out | ConvertTo-Json | Out-File -FilePath $OutputJson -Encoding UTF8
 }
 Wait-Enter "Press Enter to exit."
