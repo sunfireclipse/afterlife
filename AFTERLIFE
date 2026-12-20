@@ -243,38 +243,6 @@ Show-Result $pass $total
 Wait-Enter
 
 Clear-Host
-Show-StepHeader "Tab 7/15"
-Write-Host " Scanning all process modules for unsigned DLLs..." -ForegroundColor Gray
-$pass = 0; $total = 2
-$scanned = 0
-$unsigned = New-Object System.Collections.Generic.List[object]
-$winRootCheck = $env:SystemRoot.TrimEnd('\') + '\'
-foreach ($proc in Get-Process) {
-    try {
-        if ($proc.Id -eq $PID) { continue }
-        if (Is-Allowed $proc.ProcessName) { continue }
-        $scanned++
-        foreach ($mod in $proc.Modules) {
-            try {
-                $mp = $mod.FileName
-                if ([string]::IsNullOrWhiteSpace($mp)) { continue }
-                if ($mp.StartsWith($winRootCheck, [StringComparison]::OrdinalIgnoreCase)) { continue }
-                $sig = Test-BinarySignature $mp
-                if ($sig.IsSuspicious) {
-                    $unsigned.Add([PSCustomObject]@{ Proc = $proc.ProcessName; Module = [System.IO.Path]::GetFileName($mp); Path = $mp; Sig = $sig.Status })
-                }
-            } catch {}
-        }
-    } catch {}
-}
-Write-Host " Scanned $scanned processes." -ForegroundColor Gray
-if ($unsigned.Count -eq 0) {
-    Write-Host " [PASS] No unsigned DLLs loaded." -ForegroundColor Green; $pass++
-} else {
-    Write-Host " [FAIL] $($unsigned.Count) unsigned DLL(s) detected." -ForegroundColor Red
-    $unsigned | Select-Object -ExpandProperty Module -Unique | Select-Object -First 20 | ForEach-Object { Write-Host "   - $_" -ForegroundColor Yellow }
-}
-Show-Result $pass $total
 Wait-Enter
 
 Clear-Host
